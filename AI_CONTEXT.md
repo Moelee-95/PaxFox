@@ -164,3 +164,18 @@ CSV invoice support: exports containing scanned invoice items append Invoice ref
 
 
 Transaction editing includes Duplicate beside Delete for saved ordinary transactions and scanned invoice items. It closes the current sheet and opens Add transaction seeded from the saved entry, with no ID, original creation timestamp or invoice/source links. Save uses normal new-entry conversion/funds validation; cancellation writes nothing.
+
+
+Cashflow UI preview: a theme-colored rat runs in place near the bottom inside a spinning exercise wheel above a rounded 50% placeholder progress bar. The upright rat has animated legs and a slight bounce; clockwise wheel spokes/treads convey movement. Four slow bounds per wheel revolution synchronize the front paw pair, followed by the hind pair, with visible body rise/fall, slight pitch and landing compression. Near/far paws remain visually distinct. The illustration repaints independently, follows retained-page TickerMode and stops for reduced-motion settings. This is presentation only, with no financial calculation or saved data.
+
+Cashflow wheel animation refinement: paired front/hind stance and recovery phases share wheel timing. Planted paws follow a fixed point on the inner rim, recover above it, and body pitch/compression/flight follows push-off. Clockwise wheel motion has gentle push/coast variation; white smaller rat and existing progress placeholder remain.
+
+Cashflow interactive UI preview: a temporary 0-150% slider controls progress (default 50%). Running slows from a 1.4-second loop at 0% toward 6 seconds below 100%. At >=100%, a happy white rat dances outside the stopped wheel; lowering progress resumes running. Progress fill clamps at 100% while the readout retains values above it. Rat artwork includes shaded white fur, haunch/shoulder contours, coat strokes and eye highlights. Reduced motion freezes the illustration; no financial equations, persistence or app-data wiring yet.
+
+Cashflow freedom transition: crossing 100% starts a 2.8-second escape sequence. The wheel stays visible and settles to the left as the rat runs out right, transforms into a smiling person and celebrates with confetti and a dance. Values above 100% retain the completed celebration without restarting; returning below resets the escape for replay. Reduced motion shows the completed state directly.
+
+Cashflow gait now changes with progress: paired bounds blend into diagonal jogging, then four-beat walking with overlapping planted paws, low foot lift and almost no body bounce. Loop duration ranges from 1.4 to 4 seconds below the freedom threshold, avoiding slow-motion airborne bounds near 100%.
+
+At exactly 0% progress, the Cashflow rat periodically gets caught by the wheel and carried through one complete clockwise circle inside the rim, returning to the bottom to stand and resume running. The wheel and carried pose share the same revolution angle. The sequence occupies the end of a 12-second cycle, resets when progress leaves zero and is disabled for reduced motion.
+
+Zero-progress ride refinement: the rat loses its footing onto its back, rides the inner rim for a complete turn at the unchanged wheel speed, flails its paws and rolls upright with a recovery wobble. The ride uses the normal zero-progress timing (2.8 seconds per full wheel revolution); it does not drive the wheel rotation or change the running controller speed.

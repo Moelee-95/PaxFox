@@ -1026,22 +1026,17 @@ void main() {
     },
   );
 
-  testWidgets('cashflow remains an empty navigation destination', (
+  testWidgets('cashflow shows the interactive preview and returns Home', (
     tester,
   ) async {
     await tester.runAsync(prepareAccounts);
     await tester.pumpWidget(MyApp(store: store));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cashflow'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     expect(find.byType(CashflowScreen), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(CashflowScreen),
-        matching: find.byType(Text),
-      ),
-      findsNothing,
-    );
+    expect(find.byType(Slider), findsOneWidget);
+    expect(find.text('Test progress: 50%'), findsOneWidget);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       2,
