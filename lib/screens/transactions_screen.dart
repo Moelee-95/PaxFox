@@ -14,6 +14,7 @@ class TransactionsScreen extends StatefulWidget {
     required this.onTypeChanged,
     required this.tileBuilder,
     this.invoiceGroups = const {},
+    this.onEditInvoice,
   });
 
   final List<LedgerEntry> entries;
@@ -23,6 +24,7 @@ class TransactionsScreen extends StatefulWidget {
   final ValueChanged<EntryType?> onTypeChanged;
   final Widget Function(LedgerEntry) tileBuilder;
   final Map<int, InvoiceGroupInfo> invoiceGroups;
+  final ValueChanged<InvoiceGroupInfo>? onEditInvoice;
 
   @override
   State<TransactionsScreen> createState() => _TransactionsScreenState();
@@ -71,6 +73,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   entries: widget.entries,
                   tileBuilder: widget.tileBuilder,
                   invoiceGroups: widget.invoiceGroups,
+                  onEditInvoice: widget.onEditInvoice,
                   emptyMessage: 'No matching transactions.',
                 ),
               ),

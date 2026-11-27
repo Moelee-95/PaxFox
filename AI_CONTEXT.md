@@ -155,3 +155,12 @@ Recurring switch sizing (2026-11-10): reduced the visible recurring-card switch 
 Recurring switch save isolation (2026-11-10): switch changes no longer use the screen-wide busy flag. A per-rule pending map previews only that card's requested active state and absorbs repeat interactions on it while saving; its switch retains enabled colors, and other cards/add/refresh controls remain unchanged. Failure removes the preview and restores saved state with an error. Store pause/resume/posting behavior is unchanged. A held-save regression checks unrelated controls, duplicate taps and failure rollback; all 10 focused card/layout checks pass, and the related main-widget suite passed.
 
 Switch-save isolation analyzer and Android release build pass (63.9MB).
+
+
+Long-press saved invoice headings to edit their name on Home, All transactions and category details. Headers retain their compact layout without an edit icon; tapping still expands/collapses. Merchant/payer changes update only the existing batch draft merchant; invoice IDs, item descriptions, raw extraction and financial history remain unchanged. No schema change.
+
+
+CSV invoice support: exports containing scanned invoice items append Invoice reference and Invoice name columns (including with FX columns). Imports remap file-scoped references into new local invoice groups with empty optional document lists. Names/grouping, item edits and header rename/collapse work without images; no schema change. Existing CSV formats remain supported.
+
+
+Transaction editing includes Duplicate beside Delete for saved ordinary transactions and scanned invoice items. It closes the current sheet and opens Add transaction seeded from the saved entry, with no ID, original creation timestamp or invoice/source links. Save uses normal new-entry conversion/funds validation; cancellation writes nothing.

@@ -45,6 +45,7 @@ Future<bool> saveCsvFile(String name, Uint8List bytes) async =>
 ({Uint8List bytes, int count}) _encodeCsv(
   ({
     List<LedgerEntry> entries,
+    Map<int, ({int id, String label})> invoiceGroups,
     List<Account> accounts,
     Set<EntryType> types,
     Set<int?> accountIds,
@@ -71,7 +72,13 @@ Future<bool> saveCsvFile(String name, Uint8List bytes) async =>
   }
   return (
     bytes: Uint8List.fromList(
-      utf8.encode(TransactionCsv.encode(entries, accounts: input.accounts)),
+      utf8.encode(
+        TransactionCsv.encode(
+          entries,
+          accounts: input.accounts,
+          invoiceGroups: input.invoiceGroups,
+        ),
+      ),
     ),
     count: entries.length,
   );
@@ -201,6 +208,7 @@ class _CsvScreenState extends State<CsvScreen> {
   Future<void> export() => run(() async {
     final encoded = await compute(_encodeCsv, (
       entries: widget.store.entries,
+      invoiceGroups: widget.store.invoiceGroups,
       accounts: widget.store.accounts,
       types: {...types},
       accountIds: {...accountIds},
@@ -328,7 +336,7 @@ class _CsvScreenState extends State<CsvScreen> {
         actions: const [
           InfoButton(
             title: 'CSV import and export',
-            message: 'Select multiple accounts and transaction types to export them together or filter an import. Each exported row includes Account, Type, Destination account and Currency alongside Date, Details, Category, Cost and Notes more info. Foreign-currency exports also retain native account currencies, deducted/received amounts and original FX details. Account names and native currencies must match accounts already in the app; blank Account means Unassigned. Transfers include both accounts, match either selected account and are exported once. Older five-column files require selecting exactly one account and type to assign their rows. All dates are included. Imports are atomic and use normal balance, blocked-account and currency rules. Skip existing matches preserves repeated purchases. CSV does not include opening balances, receipts or settings.',
+            message: 'Select multiple accounts and transaction types to export them together or filter an import. Each exported row includes Account, Type, Destination account and Currency alongside Date, Details, Category, Cost and Notes more info. Foreign-currency exports also retain native account currencies, deducted/received amounts and original FX details. Account names and native currencies must match accounts already in the app; blank Account means Unassigned. Transfers include both accounts, match either selected account and are exported once. Older five-column files require selecting exactly one account and type to assign their rows. All dates are included. Imports are atomic and use normal balance, blocked-account and currency rules. Skip existing matches preserves repeated purchases. Invoice reference and Invoice name columns preserve invoice grouping and merchant/payer names when present. Imported invoices receive new local numbers and work without documents. CSV does not include receipt images/PDFs, opening balances or settings.',
           ),
         ],
       ),
@@ -349,6 +357,7 @@ class _CsvScreenState extends State<CsvScreen> {
                   '${dayKey(e.date)} · ${e.category}'
                   '\n${_typeName(e.type)} \u00b7 ${_accountName(e.accountId)}'
                   '${e.destinationId == null ? '' : ' -> ${_accountName(e.destinationId)}'}'
+                  '${row.invoiceReference == null ? '' : '\nInvoice ${row.invoiceReference}${(row.invoiceName ?? '').isEmpty ? '' : ' - ${row.invoiceName}'}'}'
                   '${e.notes.isEmpty ? '' : '\n${e.notes}'}${rowError ? '\n$error' : ''}',
                 ),
                 trailing: Text(

@@ -345,7 +345,14 @@ void main() {
       final csv = TransactionCsv.encode(
         store.entries,
         accounts: store.accounts,
+        invoiceGroups: {
+          for (final e in store.entries.where(
+            (e) => e.type != EntryType.transfer,
+          ))
+            e.id!: (id: 42, label: 'Invoice #42 - Foreign shop'),
+        },
       );
+      expect(csv, contains('Invoice reference'));
       expect(csv, contains('FX details'));
       await store.updateAccount(revise(getBank('IQD bank'), rate: '1800'));
       final preview = TransactionCsv.decode(
@@ -355,6 +362,10 @@ void main() {
         accounts: store.accounts,
       );
       expect(preview.errors, isEmpty);
+      expect(
+        preview.rows.where((r) => r.invoiceReference == '42'),
+        hasLength(1),
+      );
       final result = await store.importCsv(preview.rows);
       expect(result, (imported: 0, skipped: 2));
       final original = store.entries.map((e) => e.toMap()).toList();

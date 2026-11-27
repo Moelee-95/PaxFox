@@ -76,7 +76,7 @@ void main() {
         item(2, 'Coffee with friends'),
         item(3, 'Fresh vegetables'),
       ];
-      int? tapped, held;
+      int? tapped, held, edited;
       Widget app(List<LedgerEntry> visible) => RepaintBoundary(
         key: previewKey,
         child: MaterialApp(
@@ -91,6 +91,7 @@ void main() {
                   padding: const EdgeInsets.all(16),
                   sliver: SliverTransactionList(
                     entries: visible,
+                    onEditInvoice: (group) => edited = group.id,
                     invoiceGroups: const {
                       1: (id: 7, label: 'Invoice #7 - ALDI SUD'),
                       3: (id: 7, label: 'Invoice #7 - ALDI SUD'),
@@ -113,6 +114,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Invoice #7 - ALDI SUD'), findsOneWidget);
       expect(find.text('2 items'), findsOneWidget);
+      await tester.longPress(find.byKey(const ValueKey('invoice-header-7')));
+      await tester.pumpAndSettle();
+      expect(edited, 7);
+      expect(find.byTooltip('Edit invoice name'), findsNothing);
+      expect(find.text('Milk and bread'), findsOneWidget);
       expect(find.text('Total ${Currency.eur.display(2500)}'), findsOneWidget);
       expect(
         tester.getTopLeft(find.text('Fresh vegetables')).dy,
@@ -129,6 +135,11 @@ void main() {
       expect(find.text('Fresh vegetables'), findsNothing);
       expect(find.text('Coffee with friends'), findsOneWidget);
       expect(find.text('Total ${Currency.eur.display(2500)}'), findsOneWidget);
+      edited = null;
+      await tester.longPress(find.byKey(const ValueKey('invoice-header-7')));
+      await tester.pumpAndSettle();
+      expect(edited, 7);
+      expect(find.text('Milk and bread'), findsNothing);
       await capture(tester, 'invoice-outline-collapsed-light');
       await tester.tap(find.byKey(const ValueKey('invoice-header-7')));
       await tester.pumpAndSettle();

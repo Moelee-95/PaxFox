@@ -1,3 +1,4 @@
+import 'package:moneva/core/presentation/invoice_name_dialog.dart';
 import 'package:flutter/material.dart';
 
 import 'helpers/wait_for_store.dart';
@@ -32,6 +33,68 @@ void main() {
   tearDown(() async {
     await store.db.close();
     store.dispose();
+  });
+  testWidgets('invoice name editor cancels, validates and saves', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.saveInvoiceBatch(
+        draft: InvoiceDraft(
+          merchant: 'Shop',
+          date: DateTime(2026, 1, 2),
+          currency: 'EUR',
+          category: 'Groceries',
+          total: 100,
+          items: const [
+            InvoiceItem(
+              description: 'Milk',
+              quantity: '1',
+              total: 100,
+              category: 'Groceries',
+            ),
+          ],
+        ),
+        accountId: store.accounts.single.id!,
+        imagePaths: [],
+      );
+    });
+    final group = store.invoiceGroups.values.first;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => editInvoiceName(context, store, group),
+              child: const Text('Edit'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Shop'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), 'Discarded');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(store.invoiceGroups.values.first.label, group.label);
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), ' ');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a merchant / payer name.'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), 'Renamed shop');
+    await tester.tap(find.text('Save'));
+    await tester.runAsync(
+      () => waitForStore(
+        store,
+        () => store.invoiceGroups.values.first.label.contains('Renamed shop'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Edit invoice name'), findsNothing);
+    expect(store.entries.single.description, 'Milk');
   });
   testWidgets(
     'missing date and currency have individual field errors instead of a combined message',

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 
+import '../core/presentation/invoice_name_dialog.dart';
 import '../core/data/ledger_store.dart';
 import '../core/data/recurring_notifications.dart';
 import '../core/domain/ledger.dart';
@@ -118,6 +119,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       onTypeChanged: (value) => _changeFilter(() => _entryType = value),
       tileBuilder: (entry) => _transactionTile(entry, compact: true),
       invoiceGroups: widget.store.invoiceGroups,
+      onEditInvoice: (group) => editInvoiceName(context, widget.store, group),
     ),
   );
 
@@ -197,6 +199,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     onMonthChanged: _changeMonth,
     tileBuilder: (entry) => _transactionTile(entry, compact: true),
     invoiceGroups: widget.store.invoiceGroups,
+    onEditInvoice: (group) => editInvoiceName(context, widget.store, group),
     onOverviewDragStart: (details) {
       _homeEdgeDrag?.cancel();
       _exitTimer?.cancel();
@@ -372,6 +375,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   Future<void> _editTransaction({
     LedgerEntry? entry,
+    LedgerEntry? initialEntry,
     EntryType initialType = EntryType.expense,
   }) async {
     if (_openingTransaction) return;
@@ -409,8 +413,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         return;
       }
       if (_openingTransaction) setState(() => _openingTransaction = false);
-      var savedType = initialType;
-      var savedDate = entry?.date ?? _month;
+      LedgerEntry? duplicate;
+      var savedType = initialEntry?.type ?? initialType;
+      var savedDate = entry?.date ?? initialEntry?.date ?? _month;
       final saved = receipt == null
           ? await showAppSheet<bool>(
               context,
@@ -418,6 +423,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
               builder: (_) => TransactionForm(
                 store: widget.store,
                 entry: entry,
+                initialEntry: initialEntry,
+                onDuplicate: (draft) => duplicate = draft,
                 initialType: initialType,
                 onSavedType: (type) => savedType = type,
                 onSavedDate: (date) => savedDate = date,
@@ -444,6 +451,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                 ),
               ),
             );
+      if (duplicate != null && mounted) {
+        await _editTransaction(initialEntry: duplicate);
+        return;
+      }
       if (saved == true && mounted) {
         _goHome(type: entry == null ? savedType : null, date: savedDate);
       }

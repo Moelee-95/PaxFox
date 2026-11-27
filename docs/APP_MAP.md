@@ -215,3 +215,12 @@ Overview includes `core/presentation/monthly_savings_chart.dart`, a reusable sta
 
 
 Debt deadline/optional FX navigation: DebtBalanceCard missing conversions show native value and a Settings shortcut; CurrencyExchangeScreen accepts initialFrom/initialTo and opens its rate dialog with autofocus. DebtEditor includes optional deadline/date/time for liabilities and receivables. PaymentNotificationsScreen combines due debts and recurring occurrences in one lazy list, supports Keep/edit and Pay/Receive, and consumes matching native action intents. Main bell count includes due debts. RecurringNotifications schedules both sources in one bounded chronological window, using negative debt target IDs and stale-deadline payload validation. Schema 18 preserves old data with nullable deadline fields.
+
+
+Saved invoice headers retain the compact layout without an edit icon. Long-press the header to edit its name while expanded or collapsed; a normal tap still toggles collapse. The dialog edits the merchant/payer, validates a trimmed 1-200 character name and supports Cancel; the generated invoice number stays fixed.
+
+
+CSV invoice metadata: exports containing invoice items add Invoice reference and Invoice name columns. Import preview shows these fields; import recreates groups with fresh local IDs. Source panels explicitly show No document attached for document-free imported invoices; original extraction is hidden when absent.
+
+
+Saved TransactionForm headers offer Duplicate beside Delete. The action replaces the edit sheet with a prefilled Add transaction sheet; original item type, amount/input currency, account(s), date, category, description and notes populate the draft. The new record is standalone, including copies of invoice items, and only persists on Save.

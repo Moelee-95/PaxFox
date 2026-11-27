@@ -13,11 +13,13 @@ class SliverTransactionList extends StatefulWidget {
     required this.tileBuilder,
     required this.emptyMessage,
     this.invoiceGroups = const {},
+    this.onEditInvoice,
   });
   final List<LedgerEntry> entries;
   final Widget Function(LedgerEntry) tileBuilder;
   final String emptyMessage;
   final Map<int, InvoiceGroupInfo> invoiceGroups;
+  final ValueChanged<InvoiceGroupInfo>? onEditInvoice;
 
   @override
   State<SliverTransactionList> createState() => _SliverTransactionListState();
@@ -132,6 +134,9 @@ class _SliverTransactionListState extends State<SliverTransactionList> {
                     if (row.first)
                       _InvoiceHeader(
                         group: row.group!,
+                        onEdit: widget.onEditInvoice == null
+                            ? null
+                            : () => widget.onEditInvoice!(row.group!),
                         count: row.count,
                         total: row.total,
                         collapsed: collapsed,
@@ -160,12 +165,14 @@ class _InvoiceHeader extends StatelessWidget {
     required this.total,
     required this.collapsed,
     required this.onToggle,
+    this.onEdit,
   });
   final InvoiceGroupInfo group;
   final int count;
   final String total;
   final bool collapsed;
   final VoidCallback onToggle;
+  final VoidCallback? onEdit;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -200,9 +207,11 @@ class _InvoiceHeader extends StatelessWidget {
     return Semantics(
       button: true,
       expanded: !collapsed,
+      hint: onEdit == null ? null : 'Long press to edit invoice name',
       child: InkWell(
         key: ValueKey('invoice-header-${group.id}'),
         onTap: onToggle,
+        onLongPress: onEdit,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(7, 8, 7, 10),

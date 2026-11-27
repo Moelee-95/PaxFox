@@ -5,9 +5,16 @@ import 'package:csv/csv.dart';
 import '../domain/ledger.dart';
 
 class CsvTransactionRow {
-  const CsvTransactionRow({required this.number, required this.entry});
+  const CsvTransactionRow({
+    required this.number,
+    required this.entry,
+    this.invoiceReference,
+    this.invoiceName,
+  });
   final int number;
   final LedgerEntry entry;
+  final String? invoiceReference;
+  final String? invoiceName;
 }
 
 class CsvPreview {
@@ -25,6 +32,7 @@ class TransactionCsv {
     'Cost',
     'Notes more info',
   ];
+  static const invoiceHeaders = ['Invoice reference', 'Invoice name'];
   static const maxBytes = 5 * 1024 * 1024;
   static const maxRows = 5000;
   static const accountHeaders = [
@@ -47,8 +55,10 @@ class TransactionCsv {
   static String encode(
     Iterable<LedgerEntry> entries, {
     List<Account>? accounts,
+    Map<int, ({int id, String label})> invoiceGroups = const {},
   }) {
     final values = entries.toList();
+    final hasInvoices = values.any((e) => invoiceGroups.containsKey(e.id));
     final byId = {for (final a in accounts ?? <Account>[]) a.id: a};
     final hasFx =
         accounts != null &&
@@ -85,11 +95,14 @@ class TransactionCsv {
     }
 
     return Csv(addBom: true).encode([
-      accounts == null
-          ? headers
-          : hasFx
-          ? fxHeaders
-          : accountHeaders,
+      [
+        ...(accounts == null
+            ? headers
+            : hasFx
+            ? fxHeaders
+            : accountHeaders),
+        if (hasInvoices) ...invoiceHeaders,
+      ],
       for (final e in values)
         [
           '${e.date.day}.${e.date.month}.${e.date.year >= 2000 && e.date.year <= 2099 ? (e.date.year % 100).toString().padLeft(2, '0') : e.date.year.toString().padLeft(4, '0')}',
@@ -118,6 +131,13 @@ class TransactionCsv {
                     ),
               e.fx == null ? '' : jsonEncode(e.fx!.toMap()),
             ],
+          ],
+          if (hasInvoices) ...[
+            invoiceGroups[e.id]?.id.toString() ?? '',
+            invoiceGroups[e.id]?.label
+                    .replaceFirst('Invoice #${invoiceGroups[e.id]?.id}', '')
+                    .replaceFirst(RegExp(r'^ - '), '') ??
+                '',
           ],
         ],
     ]);
@@ -165,9 +185,13 @@ class TransactionCsv {
     final hasAssignments =
         header.contains('account') || header.contains('type');
     final hasFx = header.contains('account amount');
-    final expected = hasAssignments
+    final hasInvoices = invoiceHeaders.any(
+      (h) => header.contains(h.toLowerCase()),
+    );
+    final baseHeaders = hasAssignments
         ? (hasFx ? fxHeaders : accountHeaders)
         : headers;
+    final expected = [...baseHeaders, if (hasInvoices) ...invoiceHeaders];
     if (header.length != expected.length ||
         header.toSet().length != header.length ||
         expected.any((h) => !header.contains(h.toLowerCase()))) {
@@ -206,6 +230,7 @@ class TransactionCsv {
     }
     final rows = <CsvTransactionRow>[];
     final errors = <String>[];
+    final invoiceNames = <String, String>{};
     for (var i = 1; i < records.length; i++) {
       final record = records[i];
       if (record.every((v) => v.toString().trim().isEmpty)) continue;
@@ -298,9 +323,36 @@ class TransactionCsv {
             throw const FormatException('Invalid FX details.');
           }
         }
+        final reference = hasInvoices ? fields[baseHeaders.length].trim() : '';
+        final invoiceName = hasInvoices
+            ? fields[baseHeaders.length + 1].trim()
+            : '';
+        if (reference.length > 200 ||
+            invoiceName.length > 200 ||
+            (reference.isEmpty && invoiceName.isNotEmpty)) {
+          throw const FormatException(
+            'Invoice reference and name must be at most 200 characters; a name requires a reference.',
+          );
+        }
+        if (reference.isNotEmpty) {
+          if (rowType == EntryType.transfer) {
+            throw const FormatException(
+              'Transfers cannot belong to an invoice.',
+            );
+          }
+          final previous = invoiceNames[reference];
+          if (previous != null && previous != invoiceName) {
+            throw const FormatException(
+              'Rows with the same invoice reference must have the same invoice name.',
+            );
+          }
+          invoiceNames[reference] = invoiceName;
+        }
         rows.add(
           CsvTransactionRow(
             number: i + 1,
+            invoiceReference: reference.isEmpty ? null : reference,
+            invoiceName: reference.isEmpty ? null : invoiceName,
             entry: LedgerEntry(
               type: rowType,
               amount: parseCost(fields[3], currency: currency),

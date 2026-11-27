@@ -60,6 +60,41 @@ void main() {
       ),
     ],
   );
+  test('renaming preserves invoice source and all ledger data', () async {
+    await store.saveInvoiceBatch(
+      draft: draft(),
+      accountId: cash.id!,
+      imagePaths: [],
+    );
+    final before = await store.scannedInvoiceFor(store.entries.first.id!);
+    final ledger = await store.db.query('transactions');
+    final batchId = before!['id'] as int;
+    await store.renameInvoice(batchId, '  New market  ');
+    final after = await store.scannedInvoiceFor(store.entries.first.id!);
+    final originalDraft =
+        jsonDecode(before['draft'] as String) as Map<String, dynamic>;
+    originalDraft['merchant'] = 'New market';
+    expect(jsonDecode(after!['draft'] as String), originalDraft);
+    expect({...after}..remove('draft'), {...before}..remove('draft'));
+    expect(await store.db.query('transactions'), ledger);
+    expect(
+      store.invoiceGroups.values.every(
+        (g) => g.label == 'Invoice #$batchId - New market',
+      ),
+      isTrue,
+    );
+    await store.refresh();
+    expect(
+      store.invoiceGroups.values.first.label,
+      'Invoice #$batchId - New market',
+    );
+    await expectLater(store.renameInvoice(batchId, '  '), throwsArgumentError);
+    await expectLater(store.renameInvoice(-1, 'Missing'), throwsArgumentError);
+    expect(
+      (await store.scannedInvoiceFor(store.entries.first.id!))!['draft'],
+      after['draft'],
+    );
+  });
   test('scan saves independent transactions with item categories and only net invoice spending', () async {
     await store.saveInvoiceBatch(
       draft: draft(),

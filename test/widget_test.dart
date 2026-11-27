@@ -1,3 +1,6 @@
+import 'package:moneva/features/receipts/invoice.dart';
+import 'package:moneva/screens/transaction_form.dart';
+
 import 'helpers/sheet_helpers.dart';
 
 import 'package:flutter/material.dart';
@@ -110,6 +113,98 @@ void main() {
     ),
   ]);
 
+  for (final invoice in [false, true]) {
+    testWidgets(
+      'duplicate ${invoice ? 'invoice item' : 'standalone entry'} opens a new unsaved standalone form',
+      (tester) async {
+        tester.view.physicalSize = const Size(1000, 1600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.runAsync(() async {
+          await prepareAccounts();
+          if (invoice) {
+            await store.saveInvoiceBatch(
+              draft: InvoiceDraft(
+                merchant: 'Shop',
+                date: dateOnly(DateTime.now()),
+                currency: 'EUR',
+                category: 'Groceries',
+                total: 125,
+                items: const [
+                  InvoiceItem(
+                    description: 'Duplicate me',
+                    quantity: '1',
+                    total: 125,
+                    category: 'Groceries',
+                  ),
+                ],
+              ),
+              accountId: store.accounts.first.id!,
+              imagePaths: [],
+            );
+          } else {
+            await store.saveEntry(
+              LedgerEntry(
+                type: EntryType.expense,
+                amount: 125,
+                currency: Currency.eur,
+                date: dateOnly(DateTime.now()),
+                description: 'Duplicate me',
+                category: 'Groceries',
+                accountId: store.accounts.first.id,
+                notes: 'Keep notes',
+              ),
+            );
+          }
+        });
+        final original = store.entries.single;
+        await tester.pumpWidget(MyApp(store: store));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Duplicate me'));
+        await tester.pump(const Duration(milliseconds: 300));
+        if (invoice) {
+          await tester.runAsync(() => store.scannedInvoiceFor(original.id!));
+        }
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Duplicate transaction'), findsOneWidget);
+        expect(find.byTooltip('Delete transaction'), findsOneWidget);
+        await tester.tap(find.byTooltip('Duplicate transaction'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TransactionForm), findsOneWidget);
+        expect(find.text('Add transaction'), findsOneWidget);
+        expect(find.byTooltip('Delete transaction'), findsNothing);
+        expect(find.byTooltip('Duplicate transaction'), findsNothing);
+        expect(store.entries, hasLength(1));
+        final form = tester.widget<TransactionForm>(
+          find.byType(TransactionForm),
+        );
+        expect(form.entry, isNull);
+        expect(form.initialEntry!.id, isNull);
+        expect(form.initialEntry!.createdAt, isNull);
+        expect(form.initialEntry!.description, original.description);
+        expect(form.initialEntry!.notes, original.notes);
+        expect(form.initialEntry!.amount, original.amount);
+        expect(form.initialEntry!.accountId, original.accountId);
+        await tester.tap(find.text('Save transaction'));
+        await tester.runAsync(
+          () => waitForStore(store, () => store.entries.length == 2),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          store.entries.where((e) => e.description == original.description),
+          hasLength(2),
+        );
+        final copy = store.entries.singleWhere((e) => e.id != original.id);
+        expect(store.invoiceGroups.containsKey(copy.id), isFalse);
+        expect(
+          store.entries.singleWhere((e) => e.id == original.id).toMap(),
+          original.toMap(),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   testWidgets(
     'saving from Overview returns to Home above the system navigation area',
     (tester) async {

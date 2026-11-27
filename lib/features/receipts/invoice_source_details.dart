@@ -58,12 +58,20 @@ class _InvoiceSourceDetailsState extends State<InvoiceSourceDetails> {
       return ExpansionTile(
         title: Text(widget.title),
         children: [
+          if (data.paths.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'No document attached. Invoice details and transactions are still available.',
+              ),
+            ),
           for (final path in data.paths)
             InvoiceImagePreview.stored(path: path, height: 220),
-          ExpansionTile(
-            title: const Text('Original extracted data'),
-            children: [SelectableText(data.raw)],
-          ),
+          if (data.raw.trim().isNotEmpty)
+            ExpansionTile(
+              title: const Text('Original extracted data'),
+              children: [SelectableText(data.raw)],
+            ),
         ],
       );
     },

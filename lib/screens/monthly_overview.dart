@@ -14,6 +14,7 @@ class MonthlyOverview extends StatelessWidget {
     this.categoryColor,
     required this.tileBuilder,
     this.invoiceGroups = const {},
+    this.onEditInvoice,
     required this.onCategoryChanged,
     this.selectedCategory,
   });
@@ -24,6 +25,7 @@ class MonthlyOverview extends StatelessWidget {
 
   final Widget Function(LedgerEntry) tileBuilder;
   final Map<int, InvoiceGroupInfo> invoiceGroups;
+  final ValueChanged<InvoiceGroupInfo>? onEditInvoice;
   final ValueChanged<String?> onCategoryChanged;
   final String? selectedCategory;
 
@@ -129,6 +131,7 @@ class MonthlyOverview extends StatelessWidget {
               entries: summary.spendingForCategory(currency, selectedCategory!),
               tileBuilder: tileBuilder,
               invoiceGroups: invoiceGroups,
+              onEditInvoice: onEditInvoice,
               emptyMessage: 'No transactions in this category for this month.',
             ),
           ),

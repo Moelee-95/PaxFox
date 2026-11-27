@@ -656,6 +656,33 @@ class LedgerStore extends ChangeNotifier {
       final categories = (await txn.query('categories'))
           .map(LedgerCategory.fromMap)
           .toList();
+      final invoiceBatches = <String, int>{};
+      final invoiceNames = <String, String>{};
+      for (final row in rows) {
+        final reference = row.invoiceReference;
+        final name = row.invoiceName ?? '';
+        if (reference == null) {
+          if (name.isNotEmpty) {
+            throw FormatException(
+              'Row ${row.number}: Invoice name requires a reference.',
+            );
+          }
+          continue;
+        }
+        if (reference.trim().isEmpty ||
+            reference.length > 200 ||
+            name.length > 200 ||
+            row.entry.type == EntryType.transfer) {
+          throw FormatException('Row ${row.number}: Invalid invoice metadata.');
+        }
+        if (invoiceNames.containsKey(reference) &&
+            invoiceNames[reference] != name) {
+          throw FormatException(
+            'Row ${row.number}: Conflicting invoice names.',
+          );
+        }
+        invoiceNames[reference] = name;
+      }
       final affectedRows = <int, int>{};
       final ordered = [...rows]
         ..sort((a, b) {
@@ -717,12 +744,31 @@ class LedgerStore extends ChangeNotifier {
             skipped++;
             continue;
           }
-          await _writeEntry(
+          final transactionId = await _writeEntry(
             txn,
             entry,
             allowUnassigned: true,
             checkFunds: false,
           );
+          if (row.invoiceReference case final reference?) {
+            var batchId = invoiceBatches[reference];
+            if (batchId == null) {
+              batchId = await txn.insert('scanned_invoices', {
+                'draft': jsonEncode({
+                  'merchant': row.invoiceName ?? '',
+                  'imported_from_csv': true,
+                }),
+                'image_paths': '[]',
+                'raw_response': '',
+                'created_at': DateTime.now().toUtc().toIso8601String(),
+              });
+              invoiceBatches[reference] = batchId;
+            }
+            await txn.insert('scanned_invoice_entries', {
+              'transaction_id': transactionId,
+              'batch_id': batchId,
+            });
+          }
           for (final id in [
             entry.accountId,
             entry.destinationId,
@@ -2304,6 +2350,32 @@ class LedgerStore extends ChangeNotifier {
         'SELECT s.* FROM scanned_invoices s JOIN scanned_invoice_entries e ON e.batch_id = s.id WHERE e.transaction_id = ?',
         [transactionId],
       )).firstOrNull;
+
+  Future<void> renameInvoice(int batchId, String name) async {
+    final merchant = name.trim();
+    if (merchant.isEmpty || merchant.length > 200) {
+      throw ArgumentError('Enter a merchant / payer name (1–200 characters).');
+    }
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'scanned_invoices',
+        columns: ['draft'],
+        where: 'id = ?',
+        whereArgs: [batchId],
+      );
+      if (rows.isEmpty) throw ArgumentError('This invoice no longer exists.');
+      final draft =
+          jsonDecode(rows.single['draft'] as String) as Map<String, dynamic>;
+      draft['merchant'] = merchant;
+      await txn.update(
+        'scanned_invoices',
+        {'draft': jsonEncode(draft)},
+        where: 'id = ?',
+        whereArgs: [batchId],
+      );
+    });
+    await _refreshAfterWrite();
+  }
 
   Future<void> saveInvoiceBatch({
     required InvoiceDraft draft,

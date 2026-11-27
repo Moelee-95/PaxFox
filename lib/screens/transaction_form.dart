@@ -15,6 +15,8 @@ class TransactionForm extends StatefulWidget {
     super.key,
     required this.store,
     this.entry,
+    this.initialEntry,
+    this.onDuplicate,
     this.initialType = EntryType.expense,
     this.onSavedType,
     this.onSavedDate,
@@ -24,6 +26,8 @@ class TransactionForm extends StatefulWidget {
   final LedgerStore store;
   final Debt? debt;
   final LedgerEntry? entry;
+  final LedgerEntry? initialEntry;
+  final ValueChanged<LedgerEntry>? onDuplicate;
   final EntryType initialType;
   final ValueChanged<EntryType>? onSavedType;
   final ValueChanged<DateTime>? onSavedDate;
@@ -52,11 +56,12 @@ class _TransactionFormState extends State<TransactionForm> {
       widget.debt != null ||
       widget.store.debtPaymentLinks.containsKey(widget.entry?.id);
   bool get originallyUnassigned =>
-      widget.entry?.id != null && widget.entry?.accountId == null;
+      (widget.entry != null || widget.initialEntry != null) &&
+      (widget.entry ?? widget.initialEntry)?.accountId == null;
   @override
   void initState() {
     super.initState();
-    final e = widget.entry;
+    final e = widget.entry ?? widget.initialEntry;
     if (e?.id != null &&
         widget.store.scannedInvoiceTransactionIds.contains(e!.id)) {
       scannedInvoice = widget.store.scannedInvoiceFor(e.id!);
@@ -70,7 +75,7 @@ class _TransactionFormState extends State<TransactionForm> {
             ? EntryType.income
             : EntryType.expense);
     date = e?.date ?? widget.initialDate ?? dateOnly(DateTime.now());
-    createdAt = e?.createdAt;
+    createdAt = widget.entry?.createdAt;
     accountId = e?.accountId;
     destinationId = e?.destinationId;
     final source = selectedAccount;
@@ -353,6 +358,33 @@ class _TransactionFormState extends State<TransactionForm> {
         }),
       ),
       actions: [
+        if (widget.entry?.id != null && widget.onDuplicate != null)
+          IconButton(
+            tooltip: 'Duplicate transaction',
+            onPressed: saving
+                ? null
+                : () {
+                    final e = widget.entry!;
+                    final duplicate = LedgerEntry(
+                      type: e.type,
+                      amount: e.amount,
+                      currency: e.currency,
+                      date: e.date,
+                      description: e.description,
+                      category: e.category,
+                      accountId: e.accountId,
+                      destinationId: e.destinationId,
+                      notes: e.notes,
+                      accountAmount: e.accountAmount,
+                      destinationAmount: e.destinationAmount,
+                      fx: e.fx,
+                    );
+                    widget.onDuplicate!(duplicate);
+                    Navigator.pop(context);
+                  },
+            color: Colors.white,
+            icon: const Icon(Icons.copy_outlined),
+          ),
         if (widget.entry != null)
           IconButton(
             tooltip: 'Delete transaction',

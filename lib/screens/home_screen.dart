@@ -23,6 +23,7 @@ class HomeScreen extends StatefulWidget {
     required this.onMonthChanged,
     required this.tileBuilder,
     this.invoiceGroups = const {},
+    this.onEditInvoice,
     this.selectedCategory,
     required this.onCategoryChanged,
     this.onOverviewDragStart,
@@ -46,6 +47,7 @@ class HomeScreen extends StatefulWidget {
   final ValueChanged<DateTime> onMonthChanged;
   final Widget Function(LedgerEntry) tileBuilder;
   final Map<int, InvoiceGroupInfo> invoiceGroups;
+  final ValueChanged<InvoiceGroupInfo>? onEditInvoice;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -160,6 +162,7 @@ class _HomeScreenState extends State<HomeScreen>
                 entries: entries,
                 tileBuilder: widget.tileBuilder,
                 invoiceGroups: widget.invoiceGroups,
+                onEditInvoice: widget.onEditInvoice,
                 emptyMessage: empty,
               ),
             ),
@@ -281,6 +284,7 @@ class _HomeScreenState extends State<HomeScreen>
                     onCategoryChanged: widget.onCategoryChanged,
                     tileBuilder: widget.tileBuilder,
                     invoiceGroups: widget.invoiceGroups,
+                    onEditInvoice: widget.onEditInvoice,
                   ),
                 ),
               ],
