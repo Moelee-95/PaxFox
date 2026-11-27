@@ -34,7 +34,7 @@ void main() {
       for (final target in [100.0, 150.0, 80.0, 110.0]) {
         tester.widget<Slider>(find.byType(Slider)).onChanged!(target);
         await tester.pump();
-        for (var frame = 0; frame < 35; frame++) {
+        for (var frame = 0; frame < 50; frame++) {
           await tester.pump(const Duration(milliseconds: 100));
           expect(tester.takeException(), isNull);
         }

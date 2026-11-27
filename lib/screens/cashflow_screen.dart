@@ -64,7 +64,7 @@ class _RatRaceState extends State<_RatRace> with TickerProviderStateMixin {
   late final _animation = AnimationController(vsync: this, duration: _duration);
   late final _escape = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 2800),
+    duration: const Duration(milliseconds: 4400),
   );
 
   late final _stumble = AnimationController(
@@ -127,7 +127,7 @@ class _RatRaceState extends State<_RatRace> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) => Semantics(
     label: widget.progress >= 1
-        ? 'Rat escapes to the right and transforms into a celebrating person beside the wheel'
+        ? 'Rat escapes, becomes human, kicks the wheel away and celebrates in the center'
         : 'Rat ${widget.progress < .35
               ? 'bounding'
               : widget.progress < .75
@@ -184,6 +184,12 @@ class _RatRacePainter extends CustomPainter {
         math.pi * t - .025 * math.sin(t * math.pi * 8);
     final exit = happy ? escape.value : 0.0;
     final wheelShift = Curves.easeInOut.transform((exit / .45).clamp(0.0, 1.0));
+    final kickedAway = Curves.easeIn.transform(
+      ((exit - .86) / .14).clamp(0.0, 1.0),
+    );
+    final moveToCenter = Curves.easeInOut.transform(
+      ((exit - .90) / .10).clamp(0.0, 1.0),
+    );
     final fall = progress == 0
         ? ((stumble.value - .72) / .28).clamp(0.0, 1.0)
         : 0.0;
@@ -202,10 +208,18 @@ class _RatRacePainter extends CustomPainter {
     final orbitAngle = wheelAngle(time) - wheelAngle(rideStart);
     // The stumble never drives or retimes the wheel's existing motion.
     final rotation = wheelAngle(time) * (1 - wheelShift);
-    canvas.save();
     if (happy) {
-      canvas.translate(-38 * wheelShift, -10 * wheelShift);
+      canvas.saveLayer(
+        const Rect.fromLTWH(-160, -130, 320, 260),
+        Paint()..color = Colors.white.withValues(alpha: 1 - kickedAway),
+      );
+      canvas.translate(
+        -38 * wheelShift - kickedAway * 190,
+        -10 * wheelShift - math.sin(kickedAway * math.pi / 2) * 35,
+      );
       canvas.scale(1 - .34 * wheelShift);
+    } else {
+      canvas.save();
     }
     final track = Paint()..color = colors.primary.withValues(alpha: .07);
     canvas.drawCircle(Offset.zero, 102, track);
@@ -216,7 +230,7 @@ class _RatRacePainter extends CustomPainter {
     canvas.drawCircle(Offset.zero, 105, track);
     canvas.drawCircle(Offset.zero, 96, track);
     canvas.save();
-    canvas.rotate(rotation);
+    canvas.rotate(rotation - kickedAway * math.pi * 3);
     for (var i = 0; i < 32; i++) {
       final angle = i * math.pi / 16;
       canvas.drawLine(
@@ -257,10 +271,16 @@ class _RatRacePainter extends CustomPainter {
           const Rect.fromLTWH(-150, -120, 300, 240),
           Paint()..color = Colors.white.withValues(alpha: morph),
         );
-        _human(canvas, time, morph);
+        _human(canvas, time, morph, exit, moveToCenter);
         canvas.restore();
       }
-      if (exit >= .65) _celebrate(canvas, ((exit - .65) / .35).clamp(0.0, 1.0));
+      if (exit >= .65) {
+        _celebrate(
+          canvas,
+          ((exit - .65) / .35).clamp(0.0, 1.0),
+          centerX: 76 * (1 - moveToCenter),
+        );
+      }
       canvas.restore();
       return;
     }
@@ -686,11 +706,30 @@ class _RatRacePainter extends CustomPainter {
     }
   }
 
-  void _human(Canvas canvas, double time, double morph) {
+  void _human(
+    Canvas canvas,
+    double time,
+    double morph,
+    double exit,
+    double centered,
+  ) {
     final beat = math.sin(time * math.pi * 4);
     canvas.save();
-    canvas.translate(83, 46 - beat.abs() * 4);
-    canvas.rotate(beat * .07);
+    final windup = Curves.easeInOut.transform(
+      ((exit - .80) / .04).clamp(0.0, 1.0),
+    );
+    final strike = Curves.easeOut.transform(
+      ((exit - .84) / .02).clamp(0.0, 1.0),
+    );
+    final retract = Curves.easeInOut.transform(
+      ((exit - .87) / .04).clamp(0.0, 1.0),
+    );
+    final kick = strike * (1 - retract);
+    canvas.translate(
+      83 * (1 - centered),
+      46 - beat.abs() * 4 * (1 - windup + centered),
+    );
+    canvas.rotate(beat * .07 * (1 - kick) + kick * .10);
     canvas.scale(.85 + .15 * morph);
     final skin = Paint()..color = const Color(0xFFE4B89A);
     final outline = Paint()
@@ -708,10 +747,21 @@ class _RatRacePainter extends CustomPainter {
         ..lineTo(side * 26, -47 + beat * side * 4);
       canvas.drawPath(arm, limbs..color = skin.color);
       canvas.drawCircle(Offset(side * 26, -47 + beat * side * 4), 3.5, skin);
-      final foot = Offset(side * 12, 30 - math.max(0.0, beat * side) * 7);
+      final danceFoot = Offset(side * 12, 30 - math.max(0.0, beat * side) * 7);
+      final tuckedFoot = Offset.lerp(
+        danceFoot,
+        const Offset(2, 13),
+        windup * (1 - strike),
+      )!;
+      final foot = side < 0
+          ? Offset.lerp(tuckedFoot, const Offset(-62, -24), kick)!
+          : danceFoot;
+      final knee = side < 0
+          ? Offset.lerp(const Offset(-10, 20), const Offset(-29, -12), kick)!
+          : const Offset(10, 20);
       final leg = Path()
         ..moveTo(side * 6, 7)
-        ..lineTo(side * 10, 20)
+        ..lineTo(knee.dx, knee.dy)
         ..lineTo(foot.dx, foot.dy);
       canvas.drawPath(
         leg,
@@ -776,7 +826,7 @@ class _RatRacePainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _celebrate(Canvas canvas, double burst) {
+  void _celebrate(Canvas canvas, double burst, {double centerX = 76}) {
     final palette = [
       colors.primary,
       const Color(0xFFE9B949),
@@ -787,7 +837,7 @@ class _RatRacePainter extends CustomPainter {
       final angle = -math.pi + i * math.pi / 24;
       final distance = 10 + burst * (40 + (i % 5) * 9);
       final point = Offset(
-        76 + math.cos(angle) * distance,
+        centerX + math.cos(angle) * distance,
         -16 + math.sin(angle) * distance + burst * burst * 20,
       );
       canvas.save();
