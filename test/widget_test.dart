@@ -474,6 +474,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Main bank').last);
       await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.widgetWithText(SwitchListTile, 'Post automatically'),
+      );
+      await tester.tap(
+        find.widgetWithText(SwitchListTile, 'Post automatically'),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save recurring payment'));
       await tester.tap(find.text('Save recurring payment'));
       await tester.runAsync(() async {
         await Future<void>.delayed(const Duration(milliseconds: 150));
@@ -742,7 +750,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Account wealth'), findsOneWidget);
       expect(find.text('Available to spend'), findsOneWidget);
-      expect(find.text('Excludes blocked accounts: €75.00'), findsOneWidget);
+      expect(find.text('Excludes blocked accounts: €75'), findsOneWidget);
       await openManualTransaction(tester);
       expect(
         find.descendant(
@@ -785,6 +793,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Main bank').last);
       await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.widgetWithText(SwitchListTile, 'Post automatically'),
+      );
+      await tester.tap(
+        find.widgetWithText(SwitchListTile, 'Post automatically'),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save recurring payment'));
       await tester.tap(find.text('Save recurring payment'));
       await tester.runAsync(() async {
         await Future<void>.delayed(const Duration(milliseconds: 150));
@@ -1135,7 +1151,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Delete transaction'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete'));
+      await tester.tap(find.text('Reverse account movement'));
       await tester.runAsync(() async {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });

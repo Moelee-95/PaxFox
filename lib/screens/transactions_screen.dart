@@ -13,10 +13,16 @@ class TransactionsScreen extends StatefulWidget {
     required this.onSearchChanged,
     required this.onTypeChanged,
     required this.tileBuilder,
+    this.accounts = const [],
+    this.accountId,
+    this.onAccountChanged,
     this.invoiceGroups = const {},
     this.onEditInvoice,
   });
 
+  final List<Account> accounts;
+  final int? accountId;
+  final ValueChanged<int?>? onAccountChanged;
   final List<LedgerEntry> entries;
   final String search;
   final EntryType? type;
@@ -54,6 +60,20 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   prefixIcon: Icon(Icons.search),
                 ),
                 onChanged: widget.onSearchChanged,
+              ),
+              DropdownButtonFormField<int>(
+                initialValue: widget.accountId,
+                decoration: const InputDecoration(labelText: 'Account'),
+                items: [
+                  const DropdownMenuItem<int>(
+                    value: null,
+                    child: Text('All accounts'),
+                  ),
+                  ...widget.accounts.map(
+                    (a) => DropdownMenuItem(value: a.id, child: Text(a.name)),
+                  ),
+                ],
+                onChanged: widget.onAccountChanged,
               ),
               EntryTypePicker(
                 value: widget.type,

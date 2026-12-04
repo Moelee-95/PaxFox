@@ -131,12 +131,15 @@ void main() {
       );
       expect(store.entries, isEmpty);
       expect(store.currentBalances.wealth, 100000);
-      final id = store.recurringOccurrences.last.id;
-      await store.skipRecurring(id);
+      final skippedId = store.recurringOccurrences.last.id;
+      await store.skipRecurring(skippedId);
       expect(
-        store.recurringOccurrences.firstWhere((o) => o.id == id).status,
-        'failed',
+        store.recurringOccurrences.firstWhere((o) => o.id == skippedId).status,
+        'skipped',
       );
+      final id = store.recurringOccurrences
+          .firstWhere((o) => o.status == 'failed')
+          .id;
       await store.retryRecurring(id, paidOn: DateTime(2026, 11, 7));
       expect(store.entries.single.date, DateTime(2026, 11, 7));
       expect(store.currentBalances.wealth, 99000);

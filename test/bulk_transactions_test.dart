@@ -99,6 +99,41 @@ void main() {
   );
 
   testWidgets(
+    'All transactions filters by account including incoming transfers',
+    (tester) async {
+      await tester.runAsync(() async {
+        await add('Bank income', EntryType.income, 1000, bank);
+        await add('Cash income', EntryType.income, 1000, cash);
+        await store.saveEntry(
+          LedgerEntry(
+            type: EntryType.transfer,
+            amount: 200,
+            currency: Currency.eur,
+            date: dateOnly(DateTime.now()),
+            description: 'To cash',
+            category: 'Transfer',
+            accountId: bank,
+            destinationId: cash,
+          ),
+        );
+      });
+      await tester.pumpWidget(MyApp(store: store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All transactions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cash').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Cash income'), findsOneWidget);
+      expect(find.text('To cash'), findsOneWidget);
+      expect(find.text('Bank income'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'Home tabs filter rows and net refunds; long press enables bulk actions',
     (tester) async {
       await tester.runAsync(() async {
@@ -175,7 +210,7 @@ void main() {
       });
       await tester.pumpAndSettle();
       await tester.runAsync(() async {
-        await tester.tap(find.text('Delete'));
+        await tester.tap(find.text('Reverse account movement'));
         await waitForStore(store, () => store.entries.length == 1);
       });
       await tester.pumpAndSettle();

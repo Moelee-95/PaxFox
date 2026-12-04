@@ -64,6 +64,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   bool _showTransactions = false;
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   String _searchQuery = '';
+  int? _accountFilter;
   EntryType? _entryType;
 
   // Shell navigation never rebuilds page contents. Each page listens only to
@@ -109,10 +110,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       _selectionChanges,
     ]),
     builder: (_, _) => TransactionsScreen(
-      entries: widget.store.searchEntries(
-        query: _searchQuery,
-        type: _entryType,
-      ),
+      entries: _filteredTransactions(),
+      accounts: widget.store.accounts,
+      accountId: _accountFilter,
+      onAccountChanged: (value) => _changeFilter(() => _accountFilter = value),
       search: _searchQuery,
       type: _entryType,
       onSearchChanged: (value) => _changeFilter(() => _searchQuery = value),
@@ -517,7 +518,22 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       }
       return _homeTab == 1 ? summary.incomeEntries : summary.spendingEntries;
     }
-    return widget.store.searchEntries(query: _searchQuery, type: _entryType);
+    return _filteredTransactions();
+  }
+
+  List<LedgerEntry> _filteredTransactions() {
+    final entries = widget.store.searchEntries(
+      query: _searchQuery,
+      type: _entryType,
+    );
+    if (_accountFilter == null) return entries;
+    return entries
+        .where(
+          (e) =>
+              e.accountId == _accountFilter ||
+              e.destinationId == _accountFilter,
+        )
+        .toList();
   }
 
   void _changeMonth(DateTime value) => _changeHome(() {

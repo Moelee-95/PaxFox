@@ -208,14 +208,16 @@ class _DebtSettlementFormState extends State<DebtSettlementForm> {
               onPressed: busy
                   ? null
                   : () async {
-                      final yes = await confirmAction(
+                      final yes = await chooseTransactionDeletion(
                         context,
                         title: 'Delete payment?',
-                        message: 'This also removes its fee and restores the outstanding balance.',
                       );
-                      if (yes != true || !mounted) return;
+                      if (yes == null || !mounted) return;
                       final deleted = await action.run(
-                        () => widget.store.deleteEntry(widget.entry!.id!),
+                        () => widget.store.deleteEntry(
+                          widget.entry!.id!,
+                          reverseAccountMovement: yes,
+                        ),
                         failureMessage: 'Could not delete the payment.',
                       );
                       if (deleted && context.mounted) {

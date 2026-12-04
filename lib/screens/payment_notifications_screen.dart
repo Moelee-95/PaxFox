@@ -100,6 +100,21 @@ class _PaymentNotificationsScreenState
     }
   }
 
+  Future<void> skip(RecurringOccurrence occurrence) async {
+    if (pending.contains(occurrence.id)) return;
+    setState(() {
+      pending.add(occurrence.id);
+      error = null;
+    });
+    try {
+      await widget.store.skipRecurring(occurrence.id);
+    } catch (_) {
+      if (mounted) error = 'Could not delete this occurrence. Please retry.';
+    } finally {
+      if (mounted) setState(() => pending.remove(occurrence.id));
+    }
+  }
+
   Future<void> addToDebt(RecurringOccurrence occurrence) async {
     if (pending.contains(occurrence.id)) return;
     setState(() {
@@ -300,6 +315,11 @@ class _PaymentNotificationsScreenState
                                   '${item.type == EntryType.income ? 'Income' : 'Expense'} - ${(item.currency ?? widget.store.currency).display(item.amount)}',
                                 ),
                                 Text('Due: ${dayKey(item.date)}'),
+                                TextButton.icon(
+                                  onPressed: busy ? null : () => skip(item),
+                                  icon: const Icon(Icons.delete_outline),
+                                  label: const Text('Delete this occurrence'),
+                                ),
                                 if (account != null) Text(account.name),
                                 if (item.error != null)
                                   Text(

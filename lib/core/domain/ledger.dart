@@ -25,7 +25,9 @@ enum Currency {
 
   String formatGrouped(int minor) {
     final parts = format(minor).split('.');
-    return '${groupDigits(parts[0])}.${parts[1]}';
+    final whole = groupDigits(parts[0]);
+    if (this == Currency.iqd || minor % scale == 0) return whole;
+    return '$whole.${parts[1]}';
   }
 
   int parseInput(String input) => parse(normalizeAmountInput(input));

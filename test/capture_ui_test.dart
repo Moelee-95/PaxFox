@@ -142,7 +142,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Discount'), findsOneWidget);
-      expect(find.text('Items total: €8.00'), findsOneWidget);
+      expect(find.text('Items total: €8'), findsOneWidget);
       await tester.tap(
         find.descendant(
           of: find.byType(AccountPicker),

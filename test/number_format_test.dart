@@ -19,9 +19,9 @@ void main() {
   test('display groups exact money, signs and whole-unit totals without affecting serialization', () {
     expect(Currency.eur.display(123456789), '€1,234,567.89');
     expect(Currency.usd.display(-123456), r'$-1,234.56');
-    expect(Currency.gbp.display(100000), '£1,000.00');
-    expect(Currency.iqd.display(123456789), 'IQD 123,456.789');
-    expect(Currency.eur.display(9000000000000000), '€90,000,000,000,000.00');
+    expect(Currency.gbp.display(100000), '£1,000');
+    expect(Currency.iqd.display(123456789), 'IQD 123,456');
+    expect(Currency.eur.display(9000000000000000), '€90,000,000,000,000');
     expect(Currency.eur.format(123456), '1234.56');
     expect(Currency.iqd.parse('12,345'), 12345);
     expect(formatInteger(1234567), '1,234,567');

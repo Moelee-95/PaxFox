@@ -76,9 +76,9 @@ void main() {
       await tester.pump();
       expect(
         tester.widget<TextFormField>(fields.at(2)).controller!.text,
-        '212,640.000',
+        '212,640',
       );
-      expect(find.text('Equivalent: €120.00'), findsOneWidget);
+      expect(find.text('Equivalent: €120'), findsOneWidget);
       await tester.enterText(fields.at(2), '180,000');
       await tester.ensureVisible(find.text('Save account'));
       await tester.tap(find.text('Save account'));
@@ -112,7 +112,7 @@ void main() {
           .amount;
       amount.text = '2';
       await tester.pump();
-      expect(find.textContaining('IQD 3,544.000'), findsOneWidget);
+      expect(find.textContaining('IQD 3,544'), findsOneWidget);
       await choose(
         tester,
         find.byType(DropdownButtonFormField<Currency>),
@@ -122,7 +122,7 @@ void main() {
         tester.widget<EntryEditorSheet>(find.byType(EntryEditorSheet)).currency,
         Currency.iqd,
       );
-      expect(amount.text, '3,544.000');
+      expect(amount.text, '3,544');
       expect(tester.takeException(), isNull);
     },
   );
@@ -131,6 +131,18 @@ void main() {
     tester,
   ) async {
     await mount(tester, RecurringForm(store: store));
+    expect(
+      tester
+          .widget<SwitchListTile>(
+            find.widgetWithText(SwitchListTile, 'Post automatically'),
+          )
+          .value,
+      isFalse,
+    );
+    final enteredAmount = tester
+        .widget<EntryEditorSheet>(find.byType(EntryEditorSheet))
+        .amount;
+    enteredAmount.text = '1772';
     await choose(
       tester,
       find.byType(DropdownButtonFormField<int>).first,
@@ -143,11 +155,11 @@ void main() {
     final amount = tester
         .widget<EntryEditorSheet>(find.byType(EntryEditorSheet))
         .amount;
-    amount.text = '1772';
+    expect(amount.text, '1772');
     await tester.pump();
-    expect(find.text('Current equivalent: €1.00'), findsOneWidget);
+    expect(find.text('Current equivalent: €1'), findsOneWidget);
     await choose(tester, find.byType(DropdownButtonFormField<Currency>), 'EUR');
-    expect(amount.text, '1.00');
+    expect(amount.text, '1772');
     expect(tester.takeException(), isNull);
   });
 
@@ -185,7 +197,7 @@ void main() {
           ),
         ),
       );
-      expect(find.textContaining('IQD 17,720.000 → €9.50'), findsOneWidget);
+      expect(find.textContaining('IQD 17,720 → €9.50'), findsOneWidget);
       expect(find.textContaining('1 IQD = 0.000536117 EUR'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

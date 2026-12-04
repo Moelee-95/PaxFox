@@ -20,9 +20,9 @@ import '../core/presentation/recurring_payment_card.dart';
 const _recurringInfo =
     'Automatic recurring entries are posted when you open or resume PaxFox. Manual entries wait for confirmation and can show reminders at your chosen local time. Missed due dates are kept separately. No bank connection: this updates your local ledger, not your real bank. Days 29-31 use the last day in shorter months. No weekend adjustment.';
 const _recurringHistoryInfo =
-    'Unpaid occurrences keep their original amount and account. Retry books the payment on today\'s date and preserves its scheduled due date in this history. Editing a rule affects future occurrences only. If a posted payment is edited or deleted in Transactions, it is never automatically recreated.';
+    'Unpaid occurrences follow saved rule edits. Retry books the payment on today\'s date and preserves its scheduled due date in this history. Editing a rule updates future and unpaid occurrences. If a posted payment is edited or deleted in Transactions, it is never automatically recreated.';
 const _recurringFormInfo =
-    'Expenses and income can repeat daily, weekly, monthly or yearly in the chosen app or account currency. Future changes do not alter already posted payments or unpaid bills. Choose a start date today or later; past transactions do not create recurring rules.';
+    'Expenses and income can repeat daily, weekly, monthly or yearly in the chosen app or account currency. Changes update unpaid occurrences but never alter already posted payments. Choose a start date today or later; past transactions do not create recurring rules.';
 
 String _historyStatus(RecurringOccurrence occurrence) {
   if (occurrence.status == 'posted' && occurrence.transactionId == null) {
@@ -335,7 +335,7 @@ class _RecurringFormState extends State<RecurringForm> {
     day = rule?.day ?? start.day;
     frequency = rule?.frequency ?? RecurrenceFrequency.month;
     yearlyMonth = rule?.month ?? start.month;
-    automatic = rule?.automatic ?? true;
+    automatic = rule?.automatic ?? false;
     final minutes = rule?.reminderMinutes ?? 540;
     reminderTime = TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60);
     end = rule?.endDate;
@@ -494,23 +494,8 @@ class _RecurringFormState extends State<RecurringForm> {
           onChanged: busy
               ? null
               : (value) => setState(() {
-                  int? base;
-                  try {
-                    final parsed = inputCurrency.parseInput(amount.text);
-                    base = inputCurrency == widget.store.currency
-                        ? parsed
-                        : selectedAccount?.toBase(parsed);
-                  } on FormatException {
-                    /* No complete amount yet. */
-                  }
                   accountId = value;
-                  // Recurring entries default to the selected bank's native currency.
                   inputCurrency = selectedAccount!.currency;
-                  if (base != null) {
-                    amount.text = inputCurrency.formatGrouped(
-                      selectedAccount!.fromBase(base),
-                    );
-                  }
                 }),
           validator: (value) => value == null
               ? 'Select an account for this recurring entry.'
@@ -531,19 +516,6 @@ class _RecurringFormState extends State<RecurringForm> {
             onChanged: busy
                 ? null
                 : (value) => setState(() {
-                    try {
-                      final parsed = inputCurrency.parseInput(amount.text);
-                      final base = inputCurrency == widget.store.currency
-                          ? parsed
-                          : selectedAccount!.toBase(parsed);
-                      amount.text = value!.formatGrouped(
-                        value == widget.store.currency
-                            ? base
-                            : selectedAccount!.fromBase(base),
-                      );
-                    } on FormatException {
-                      /* Empty amount remains empty. */
-                    }
                     inputCurrency = value!;
                   }),
           ),
@@ -658,7 +630,30 @@ class _RecurringFormState extends State<RecurringForm> {
           ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Post automatically'),
+          title: Row(
+            children: [
+              const Expanded(child: Text('Post automatically')),
+              IconButton(
+                tooltip: 'About recurring reminders',
+                icon: const Icon(Icons.info_outline),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('Recurring reminders'),
+                    content: const Text(
+                      'Your phone may allow notification dismissal. Payments remain pending here until confirmed. Open PaxFox regularly to refresh reminders.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('OK'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
           subtitle: Text(
             automatic
                 ? 'Book due payments without confirmation'
@@ -667,10 +662,6 @@ class _RecurringFormState extends State<RecurringForm> {
           value: automatic,
           onChanged: busy ? null : (value) => setState(() => automatic = value),
         ),
-        if (!automatic)
-          const Text(
-            'Your phone may allow notification dismissal. Payments remain pending here until confirmed. Open PaxFox regularly to refresh reminders.',
-          ),
         if (!automatic)
           ListTile(
             contentPadding: EdgeInsets.zero,

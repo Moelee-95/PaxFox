@@ -133,11 +133,11 @@ void main() {
         chart.data.barGroups.every((group) => group.barRods.single.label.show),
         isTrue,
       );
-      expect(find.text('Net savings: \u20ac-200.00'), findsOneWidget);
+      expect(find.text('Net savings: \u20ac-200'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('savings-month-2026-10')));
       await tester.pumpAndSettle();
-      expect(find.text('Net savings: \u20ac700.00'), findsOneWidget);
-      expect(find.text('Expenses: \u20ac1,700.00'), findsOneWidget);
+      expect(find.text('Net savings: \u20ac700'), findsOneWidget);
+      expect(find.text('Expenses: \u20ac1,700'), findsOneWidget);
       await capture(tester, 'light');
       final rect = tester.getRect(find.byType(BarChart));
       final data = tester.widget<BarChart>(find.byType(BarChart)).data;
@@ -149,7 +149,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Net savings: \u20ac300.00'), findsOneWidget);
+      expect(find.text('Net savings: \u20ac300'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -185,7 +185,7 @@ void main() {
       expect(data.maxY, greaterThan(0));
       await tester.tap(find.byKey(const ValueKey('savings-month-2026-6')));
       await tester.pumpAndSettle();
-      expect(find.text('Net savings: \u20ac0.00'), findsOneWidget);
+      expect(find.text('Net savings: \u20ac0'), findsOneWidget);
       expect(find.textContaining('No income or expenses'), findsOneWidget);
       await capture(tester, 'empty');
       expect(tester.takeException(), isNull);
@@ -230,7 +230,7 @@ void main() {
       '1.2K',
     ]);
     expect(find.byKey(const ValueKey('savings-month-2026-6')), findsOneWidget);
-    expect(find.text('Net savings: IQD 1,234.567'), findsOneWidget);
+    expect(find.text('Net savings: IQD 1,234'), findsOneWidget);
     await capture(tester, 'dark-large');
     expect(tester.takeException(), isNull);
   });

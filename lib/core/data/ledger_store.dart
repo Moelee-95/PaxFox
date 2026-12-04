@@ -1052,7 +1052,8 @@ class LedgerStore extends ChangeNotifier {
     return savedId!;
   }
 
-  Future<void> deleteEntry(int id) => deleteEntries({id});
+  Future<void> deleteEntry(int id, {bool reverseAccountMovement = true}) =>
+      deleteEntries({id}, reverseAccountMovement: reverseAccountMovement);
 
   Future<void> updateEntries(
     Set<int> ids, {
@@ -1119,7 +1120,10 @@ class LedgerStore extends ChangeNotifier {
     await _refreshAfterWrite();
   }
 
-  Future<void> deleteEntries(Set<int> ids) async {
+  Future<void> deleteEntries(
+    Set<int> ids, {
+    bool reverseAccountMovement = true,
+  }) async {
     final imagePaths = <String>[];
     await db.transaction((txn) async {
       final affected = <int>{};
@@ -1156,6 +1160,26 @@ class LedgerStore extends ChangeNotifier {
           where: 'id = ?',
           whereArgs: [id],
         );
+        if (!reverseAccountMovement) {
+          for (final row in rows) {
+            final entry = LedgerEntry.fromMap(row);
+            for (final accountRow in await txn.query('accounts')) {
+              final account = Account.fromMap(accountRow);
+              if (account.includeOnAsOf
+                  ? entry.date.isBefore(account.asOf)
+                  : !entry.date.isAfter(account.asOf)) {
+                continue;
+              }
+              final change = entry.changeFor(account);
+              if (change != 0) {
+                await txn.rawUpdate(
+                  'UPDATE accounts SET opening = opening + ? WHERE id = ?',
+                  [change, account.id],
+                );
+              }
+            }
+          }
+        }
         await txn.delete('transactions', where: 'id = ?', whereArgs: [id]);
         for (final row in rows) {
           affected.addAll(
@@ -2136,6 +2160,19 @@ class LedgerStore extends ChangeNotifier {
         if (count != 1) {
           throw ArgumentError('Recurring rule no longer exists.');
         }
+        await txn.update(
+          'recurring_occurrences',
+          {
+            'description': rule.description,
+            'type': rule.type.name,
+            'amount': rule.amount,
+            'category': rule.category,
+            'account_id': rule.accountId,
+            'currency': rule.currency?.name,
+          },
+          where: "rule_id = ? AND status = 'failed'",
+          whereArgs: [rule.id],
+        );
       }
     });
     await processRecurring(today: current);
@@ -2339,7 +2376,7 @@ class LedgerStore extends ChangeNotifier {
     await db.update(
       'recurring_occurrences',
       {'status': 'skipped', 'error': null},
-      where: "id = ? AND status = 'failed' AND manual = 0",
+      where: "id = ? AND status = 'failed'",
       whereArgs: [id],
     );
     await _refreshAfterWrite();

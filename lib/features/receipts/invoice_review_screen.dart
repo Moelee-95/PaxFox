@@ -235,17 +235,19 @@ class _InvoiceReviewScreenState extends State<InvoiceReviewScreen> {
                 onPressed: busy
                     ? null
                     : () async {
-                        final yes = await confirmAction(
+                        final yes = await chooseTransactionDeletion(
                           context,
                           title: 'Delete invoice?',
-                          message: 'The expense, attached item details and stored photos will be removed.',
                         );
-                        if (yes != true || !mounted) {
+                        if (yes == null || !mounted) {
                           return;
                         }
                         setState(() => busy = true);
                         try {
-                          await widget.store.deleteEntry(widget.entry!.id!);
+                          await widget.store.deleteEntry(
+                            widget.entry!.id!,
+                            reverseAccountMovement: yes,
+                          );
                           await InvoiceImages().remove(widget.storedPaths);
                           if (context.mounted) {
                             Navigator.pop(context, true);

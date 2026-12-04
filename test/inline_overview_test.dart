@@ -84,7 +84,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Delete selected'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete'));
+      await tester.tap(find.text('Reverse account movement'));
       await tester.runAsync(() async {
         await Future<void>.delayed(const Duration(milliseconds: 150));
       });

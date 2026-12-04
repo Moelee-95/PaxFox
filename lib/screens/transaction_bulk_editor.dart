@@ -24,15 +24,13 @@ class TransactionBulkEditor {
         .toList();
     if (entries.isEmpty) return false;
     if (action == TransactionBulkAction.delete) {
-      final confirmed = await confirmAction(
+      final confirmed = await chooseTransactionDeletion(
         context,
         title: 'Delete ${formatInteger(ids.length)} transactions?',
-        message:
-            'This updates spending reports and any linked account balances.',
       );
-      if (!confirmed || !context.mounted) return false;
+      if (confirmed == null || !context.mounted) return false;
       onSaving();
-      await store.deleteEntries(ids);
+      await store.deleteEntries(ids, reverseAccountMovement: confirmed);
       return true;
     }
 

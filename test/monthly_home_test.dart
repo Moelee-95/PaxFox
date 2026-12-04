@@ -139,7 +139,7 @@ void main() {
       expect(tab, 2);
       expect(find.text('Expenses'), findsOneWidget);
       expect(find.text('Income'), findsOneWidget);
-      expect(find.text('Net cashflow: €75.00'), findsOneWidget);
+      expect(find.text('Net cashflow: €75'), findsOneWidget);
       expect(find.text('Groceries'), findsOneWidget);
       expect(find.text('€25.99'), findsOneWidget);
       expect(find.text('€25'), findsOneWidget);
@@ -163,7 +163,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Next month'));
       await tester.pumpAndSettle();
-      expect(find.text('Net cashflow: €0.00'), findsOneWidget);
+      expect(find.text('Net cashflow: €0'), findsOneWidget);
       expect(find.text('Groceries'), findsNothing);
       await tester.tap(find.text('Income'));
       await tester.pumpAndSettle();
@@ -173,7 +173,7 @@ void main() {
       await tester.drag(find.byType(TabBarView), const Offset(-650, 0));
       await tester.pumpAndSettle();
       expect(tab, 2);
-      expect(find.text('Net cashflow: €0.00'), findsOneWidget);
+      expect(find.text('Net cashflow: €0'), findsOneWidget);
       await tester.drag(find.byType(TabBarView), const Offset(650, 0));
       await tester.pumpAndSettle();
       expect(tab, 1);

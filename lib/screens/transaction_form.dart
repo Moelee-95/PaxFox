@@ -198,16 +198,18 @@ class _TransactionFormState extends State<TransactionForm> {
   }
 
   Future<void> delete() async {
-    final confirmed = await confirmAction(
+    final confirmed = await chooseTransactionDeletion(
       context,
       title: 'Delete transaction?',
-      message: 'This will update reports and account balances.',
     );
-    if (confirmed != true || !mounted) {
+    if (confirmed == null || !mounted) {
       return;
     }
     final deleted = await action.run(
-      () => widget.store.deleteEntry(widget.entry!.id!),
+      () => widget.store.deleteEntry(
+        widget.entry!.id!,
+        reverseAccountMovement: confirmed,
+      ),
       failureMessage: 'Could not delete. Please retry.',
     );
     if (deleted && mounted) Navigator.pop(context);

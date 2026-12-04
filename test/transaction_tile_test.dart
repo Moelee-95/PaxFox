@@ -424,7 +424,7 @@ void main() {
       await tester.pumpAndSettle();
       await capture(tester, 'transaction-rows-large-text');
       expect(tester.takeException(), isNull);
-      expect(find.text('-IQD 9,000,000,000,000.000'), findsOneWidget);
+      expect(find.text('-IQD 9,000,000,000,000'), findsOneWidget);
     },
   );
 }
