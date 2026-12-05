@@ -63,8 +63,11 @@ class LedgerStore extends ChangeNotifier {
 
   MonthlyLedger monthSummary(DateTime month) => _ledger.forMonth(month);
 
-  List<LedgerEntry> searchEntries({String query = '', EntryType? type}) =>
-      _ledger.search(query: query, type: type);
+  List<LedgerEntry> searchEntries({
+    String query = '',
+    EntryType? type,
+    int? accountId,
+  }) => _ledger.search(query: query, type: type, accountId: accountId);
 
   AccountBalances? _balances;
   DateTime? _balanceDate;

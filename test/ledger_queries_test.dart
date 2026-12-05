@@ -30,6 +30,29 @@ LedgerEntry entry(
 );
 
 void main() {
+  test(
+    'account filters include both transfer sides and reuse immutable results',
+    () {
+      final outgoing = entry(
+        EntryType.transfer,
+        100,
+        accountId: 1,
+        destinationId: 2,
+      );
+      final income = entry(EntryType.income, 200, accountId: 2);
+      final other = entry(EntryType.expense, 50, accountId: 3);
+      final index = LedgerIndex([outgoing, income, other]);
+      final result = index.search(accountId: 2);
+      expect(result, [outgoing, income]);
+      expect(index.search(accountId: 2), same(result));
+      expect(() => result.clear(), throwsUnsupportedError);
+      expect(index.search(accountId: 1), [outgoing]);
+      expect(index.search(accountId: 2, type: EntryType.income), [income]);
+      expect(index.search(accountId: 2, query: 'purchase'), [outgoing, income]);
+      expect(index.search(accountId: 3, query: 'purchase'), [other]);
+      expect(LedgerIndex([income]).search(accountId: 2), [income]);
+    },
+  );
   test('prepared reports match lazy reports for every month and currency', () {
     final entries = List.generate(
       5000,

@@ -19,7 +19,6 @@ import '../core/presentation/transaction_menu.dart';
 import '../features/receipts/invoice.dart';
 import '../features/receipts/invoice_review_screen.dart';
 import '../features/receipts/invoice_scan_screen.dart';
-import 'accounts_screen.dart';
 import 'categories_screen.dart';
 import 'backup_restore_screen.dart';
 import 'cashflow_screen.dart';
@@ -498,7 +497,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
     final screen = switch (destination) {
       MoreDestination.categories => CategoriesScreen(store: widget.store),
-      MoreDestination.accounts => AccountsScreen(store: widget.store),
       MoreDestination.settings => SettingsScreen(store: widget.store),
       MoreDestination.csv => BackupRestoreScreen(store: widget.store),
       MoreDestination.recurring => RecurringScreen(store: widget.store),
@@ -523,20 +521,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     return _filteredTransactions();
   }
 
-  List<LedgerEntry> _filteredTransactions() {
-    final entries = widget.store.searchEntries(
-      query: _searchQuery,
-      type: _entryType,
-    );
-    if (_accountFilter == null) return entries;
-    return entries
-        .where(
-          (e) =>
-              e.accountId == _accountFilter ||
-              e.destinationId == _accountFilter,
-        )
-        .toList();
-  }
+  List<LedgerEntry> _filteredTransactions() => widget.store.searchEntries(
+    query: _searchQuery,
+    type: _entryType,
+    accountId: _accountFilter,
+  );
 
   void _changeMonth(DateTime value) => _changeHome(() {
     _month = value;

@@ -10,6 +10,15 @@ import 'package:moneva/screens/settings_screen.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  setUp(() {
+    final dispatcher =
+        TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher;
+    dispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+  });
+
   late LedgerStore store;
   setUp(() async {
     sqfliteFfiInit();
@@ -108,8 +117,13 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: SettingsScreen(store: store)));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Long invoices may need more time.'),
+        find.textContaining('Longer invoices may need more time.'),
         findsNothing,
+      );
+      await tester.ensureVisible(
+        find.byWidgetPredicate(
+          (w) => w is Icon && w.semanticLabel == 'Invoice scanning settings',
+        ),
       );
       await tester.tap(
         find.byWidgetPredicate(
@@ -118,7 +132,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Long invoices may need more time.'),
+        find.textContaining('Longer invoices may need more time.'),
         findsOneWidget,
       );
       await tester.tap(find.text('Close'));

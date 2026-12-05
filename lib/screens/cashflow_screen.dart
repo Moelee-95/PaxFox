@@ -134,17 +134,19 @@ class _RatRaceState extends State<_RatRace> with TickerProviderStateMixin {
               ? 'jogging'
               : 'walking'} inside a wheel; speed decreases as progress increases',
     image: true,
-    child: SizedBox(
-      width: 320,
-      height: 260,
-      child: CustomPaint(
-        painter: _RatRacePainter(
-          animation: _animation,
-          escape: _escape,
-          stumble: _stumble,
-          colors: Theme.of(context).colorScheme,
-          happy: widget.progress >= 1,
-          progress: widget.progress,
+    child: RepaintBoundary(
+      child: SizedBox(
+        width: 320,
+        height: 260,
+        child: CustomPaint(
+          painter: _RatRacePainter(
+            animation: _animation,
+            escape: _escape,
+            stumble: _stumble,
+            colors: Theme.of(context).colorScheme,
+            happy: widget.progress >= 1,
+            progress: widget.progress,
+          ),
         ),
       ),
     ),

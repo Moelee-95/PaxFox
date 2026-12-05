@@ -5,7 +5,7 @@ import 'package:moneva/core/domain/ledger.dart';
 import 'package:moneva/core/presentation/entry_editor_sheet.dart';
 import 'package:moneva/core/presentation/account_picker.dart';
 import 'package:moneva/core/presentation/transaction_tile.dart';
-import 'package:moneva/screens/accounts_screen.dart';
+import 'package:moneva/screens/account_form.dart';
 import 'package:moneva/screens/recurring_screen.dart';
 import 'package:moneva/screens/transaction_form.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

@@ -8,6 +8,7 @@ import '../core/data/ledger_store.dart';
 import '../core/data/recurring_notifications.dart';
 import '../core/domain/number_format.dart';
 import '../core/presentation/info_button.dart';
+import '../core/presentation/confirmation_dialog.dart';
 import 'csv_screen.dart';
 
 class BackupRestoreScreen extends StatefulWidget {
@@ -88,27 +89,14 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
       prepared = await backup.prepare(picked.file);
       if (!mounted) return;
       final ready = prepared;
-      final approved = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Replace all app data?'),
-          scrollable: true,
-          content: Text(
+      final approved = await confirmAction(
+        context,
+        title: 'Replace all app data?',
+        message:
             'Backup from ${MaterialLocalizations.of(context).formatMediumDate(ready.createdAt.toLocal())}.\n\n'
             '${formatInteger(ready.accounts)} ${ready.accounts == 1 ? 'account' : 'accounts'}, ${formatInteger(ready.transactions)} ${ready.transactions == 1 ? 'transaction' : 'transactions'} and ${formatInteger(ready.documents)} invoice ${ready.documents == 1 ? 'document' : 'documents'}.\n\n'
             'This replaces all current accounts, transactions, recurring payments, debts, settings and invoice documents. Save a full backup first if you want to keep the current data.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Replace & restore'),
-            ),
-          ],
-        ),
+        confirmLabel: 'Replace & restore',
       );
       if (approved != true || !mounted) return;
       setState(() => progress = 'Restoring full backup…');

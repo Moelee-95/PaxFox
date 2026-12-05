@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/presentation/information_dialog.dart';
+
 import '../core/presentation/busy_label.dart';
 
 import '../core/data/ledger_store.dart';
@@ -237,34 +239,11 @@ class _RecurringScreenState extends State<RecurringScreen> {
                                   onPressed: busy
                                       ? null
                                       : () async {
-                                          final yes = await showDialog<bool>(
-                                            context: context,
-                                            builder: (context) => AlertDialog(
-                                              title: const Text(
-                                                'Skip this unpaid payment?',
-                                              ),
-                                              content: const Text(
-                                                'No transaction will be posted. Future scheduled payments are unchanged.',
-                                              ),
-                                              actions: [
-                                                TextButton(
-                                                  onPressed: () =>
-                                                      Navigator.pop(
-                                                        context,
-                                                        false,
-                                                      ),
-                                                  child: const Text('Cancel'),
-                                                ),
-                                                FilledButton(
-                                                  onPressed: () =>
-                                                      Navigator.pop(
-                                                        context,
-                                                        true,
-                                                      ),
-                                                  child: const Text('Skip'),
-                                                ),
-                                              ],
-                                            ),
+                                          final yes = await confirmAction(
+                                            context,
+                                            title: 'Skip this unpaid payment?',
+                                            message: 'No transaction will be posted. Future scheduled payments are unchanged.',
+                                            confirmLabel: 'Skip',
                                           );
                                           if (yes == true) {
                                             await action(
@@ -636,20 +615,11 @@ class _RecurringFormState extends State<RecurringForm> {
               IconButton(
                 tooltip: 'About recurring reminders',
                 icon: const Icon(Icons.info_outline),
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (context) => AlertDialog(
-                    title: const Text('Recurring reminders'),
-                    content: const Text(
-                      'Your phone may allow notification dismissal. Payments remain pending here until confirmed. Open PaxFox regularly to refresh reminders.',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('OK'),
-                      ),
-                    ],
-                  ),
+                onPressed: () => showInformation(
+                  context,
+                  title: 'Recurring reminders',
+                  message: 'Your phone may allow notification dismissal. Payments remain pending here until confirmed. Open PaxFox regularly to refresh reminders.',
+                  closeLabel: 'OK',
                 ),
               ),
             ],

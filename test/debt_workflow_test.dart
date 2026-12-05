@@ -9,7 +9,6 @@ import 'package:moneva/core/domain/recurring.dart';
 import 'package:moneva/core/presentation/account_balance_card.dart';
 import 'package:moneva/screens/transaction_form.dart';
 import 'package:moneva/screens/overview_screen.dart';
-import 'package:moneva/screens/accounts_screen.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'helpers/wait_for_store.dart';
@@ -387,7 +386,13 @@ void main() {
       expect(find.text('Save'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      await tester.pumpWidget(MaterialApp(home: AccountsScreen(store: store)));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OverviewScreen(store: store, onOpenRecurring: () {}),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Money owed to you'),

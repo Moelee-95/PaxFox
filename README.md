@@ -24,10 +24,10 @@ flutter pub get
 flutter analyze
 flutter test --concurrency=2
 flutter run
-flutter build apk --release
+flutter build apk --release --split-per-abi
 ```
 
-Android requires API 24+. The release APK is `build/app/outputs/flutter-apk/app-release.apk`. Android application ID `de.alhayali.moneva`, Dart package `moneva` and database filename `moneva.sqlite` retain their original values for installation/data compatibility; displayed branding is PaxFox. Release currently uses the existing debug signing key; production signing is separate.
+Android requires API 24+. The release APK is `build/app/outputs/flutter-apk/app-release.apk`. Android application ID `de.alhayali.moneva`, Dart package `moneva` and database filename `moneva.sqlite` retain their original values for installation/data compatibility; displayed branding is PaxFox. Local APKs use debug signing unless private android/key.properties is configured. Store bundles require production signing. See [release instructions](docs/RELEASING.md).
 
 Only Android/iOS platform scaffolds are present. iOS targets 15.0 and requires macOS/Xcode and device/signing verification. The data layer supports Windows/Linux SQLite FFI, but desktop platform scaffolds are not supplied. Web is not supported.
 

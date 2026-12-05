@@ -21,6 +21,15 @@ import 'package:moneva/core/presentation/account_picker.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  setUp(() {
+    final dispatcher =
+        TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher;
+    dispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+  });
+
   Future<void> selectMainTab(WidgetTester tester, String label) async {
     if (find.byType(NavigationBar).evaluate().isEmpty) {
       await closeTopPage(tester);
@@ -872,9 +881,9 @@ void main() {
       );
       await tester.pumpWidget(MyApp(store: store));
       await tester.pumpAndSettle();
-      await openMenuItem(tester, 'Accounts');
+      await tester.tap(find.text('Overview'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Main bank'));
+      await tester.tap(find.byTooltip('Edit Main bank'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Account name'),
@@ -895,7 +904,7 @@ void main() {
       expect(updated.canOverdraw, isFalse);
       expect(accountBalance(updated, store.entries, DateTime.now()), 2000);
       expect(store.entries.single.amount, 1000);
-      await closeTopPage(tester);
+      await tester.tap(find.text('Home'));
       await tester.pumpAndSettle();
       await openManualTransaction(tester);
       await tester.enterText(

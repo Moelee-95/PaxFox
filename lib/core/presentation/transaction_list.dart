@@ -2,6 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../domain/ledger.dart';
 
+typedef _InvoiceRow = ({
+  LedgerEntry entry,
+  InvoiceGroupInfo? group,
+  bool first,
+  bool last,
+  int count,
+  String total,
+});
+
 typedef InvoiceGroupInfo = ({int id, String label});
 
 /// Groups only the currently visible results; the first matching item anchors
@@ -28,33 +37,27 @@ class SliverTransactionList extends StatefulWidget {
 class _SliverTransactionListState extends State<SliverTransactionList> {
   // Keep choices when snapshots refresh or an invoice temporarily leaves a filter.
   final _collapsed = <int>{};
+  List<_InvoiceRow>? _layout;
+  List<ValueKey<Object>> _keys = const [];
+  Map<Key, int> _indices = const {};
+
   @override
-  Widget build(BuildContext context) {
-    if (widget.entries.isEmpty) {
-      return SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Text(widget.emptyMessage),
-        ),
-      );
+  void didUpdateWidget(SliverTransactionList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.entries, widget.entries) ||
+        !identical(oldWidget.invoiceGroups, widget.invoiceGroups)) {
+      _layout = null;
     }
+  }
+
+  List<_InvoiceRow> _groupRows() {
     final buckets = <Object, List<LedgerEntry>>{};
     for (final entry in widget.entries) {
       final group = widget.invoiceGroups[entry.id];
       final Object key = group == null ? entry : ('invoice', group.id);
       (buckets[key] ??= []).add(entry);
     }
-    final rows =
-        <
-          ({
-            LedgerEntry entry,
-            InvoiceGroupInfo? group,
-            bool first,
-            bool last,
-            int count,
-            String total,
-          })
-        >[];
+    final rows = <_InvoiceRow>[];
     for (final bucket in buckets.values) {
       final group = widget.invoiceGroups[bucket.first.id];
       final collapsed = group != null && _collapsed.contains(group.id);
@@ -85,7 +88,7 @@ class _SliverTransactionListState extends State<SliverTransactionList> {
         ));
       }
     }
-    final keys = [
+    final keys = _keys = [
       for (final row in rows)
         ValueKey<Object>(
           row.group != null && row.first
@@ -93,7 +96,30 @@ class _SliverTransactionListState extends State<SliverTransactionList> {
               : ('entry', row.entry.id ?? row.entry),
         ),
     ];
-    final indices = {for (var i = 0; i < keys.length; i++) keys[i]: i};
+    _indices = {for (var i = 0; i < keys.length; i++) keys[i]: i};
+    return rows;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.entries.isEmpty) {
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Text(widget.emptyMessage),
+        ),
+      );
+    }
+    if (widget.invoiceGroups.isEmpty) {
+      return SliverList.builder(
+        itemCount: widget.entries.length,
+        itemBuilder: (context, index) =>
+            widget.tileBuilder(widget.entries[index]),
+      );
+    }
+    final rows = _layout ??= _groupRows();
+    final keys = _keys;
+    final indices = _indices;
     return SliverList.builder(
       itemCount: rows.length,
       findChildIndexCallback: (key) => indices[key],
@@ -141,6 +167,7 @@ class _SliverTransactionListState extends State<SliverTransactionList> {
                         total: row.total,
                         collapsed: collapsed,
                         onToggle: () => setState(() {
+                          _layout = null;
                           if (!_collapsed.add(row.group!.id)) {
                             _collapsed.remove(row.group!.id);
                           }

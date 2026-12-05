@@ -11,7 +11,6 @@ dependencies:
   flutter:
     sdk: flutter
 
-  cupertino_icons: ^1.0.8
   sqflite: ^2.4.5
   sqflite_common_ffi: ^2.4.5
   path: ^1.9.1
@@ -37,6 +36,13 @@ dev_dependencies:
     sdk: flutter
 
   flutter_lints: ^6.0.0
+
+# Mobile uses sqflite; desktop/test FFI uses the operating system SQLite.
+hooks:
+  user_defines:
+    sqlite3:
+      source: system
+      name_windows: winsqlite3
 
 flutter:
 

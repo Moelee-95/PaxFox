@@ -1,3 +1,4 @@
+import 'helpers/preview_fonts.dart';
 import 'helpers/sheet_helpers.dart';
 
 import 'dart:io';
@@ -5,7 +6,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moneva/core/data/ledger_store.dart';
 import 'package:moneva/core/domain/category.dart';
@@ -25,18 +25,7 @@ void main() {
   final previewKey = GlobalKey();
   setUpAll(() async {
     sqfliteFfiInit();
-    if (!const bool.fromEnvironment('CAPTURE_UI')) return;
-    for (final entry in {
-      'PaxFoxRoboto': 'assets/fonts/Roboto-Regular.ttf',
-      'MaterialIcons': 'C:/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-      'packages/font_awesome_flutter/FontAwesomeBrands': 'C:/Users/moham/AppData/Local/Pub/Cache/hosted/pub.dev/font_awesome_flutter-11.0.0/lib/fonts/Font-Awesome-7-Brands-Regular-400.otf',
-      'packages/font_awesome_flutter/FontAwesomeSolid': 'C:/Users/moham/AppData/Local/Pub/Cache/hosted/pub.dev/font_awesome_flutter-11.0.0/lib/fonts/Font-Awesome-7-Free-Solid-900.otf',
-    }.entries) {
-      final bytes = await File(entry.value).readAsBytes();
-      await (FontLoader(
-        entry.key,
-      )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
-    }
+    await loadPreviewFonts(testAliases: false);
   });
   setUp(() async {
     store = await LedgerStore.open(

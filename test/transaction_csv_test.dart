@@ -22,16 +22,23 @@ Future<void> selectCsvCard(
   String value,
 ) async {
   if (prefix == 'csv-type') {
-    if (value == 'all') return; // Legacy fixture assigns its one type in one apply.
+    if (value == 'all') {
+      return; // Legacy fixture assigns its one type in one apply.
+    }
     await tester.tap(find.byKey(const ValueKey('csv-type-picker')));
     await tester.pumpAndSettle();
     if (find.text('All types').evaluate().isNotEmpty &&
-        tester.widget<ListTile>(find.byKey(const ValueKey('entry-type-all'))).selected && value == 'expense') {
+        tester
+            .widget<ListTile>(find.byKey(const ValueKey('entry-type-all')))
+            .selected &&
+        value == 'expense') {
       await tester.tap(find.byKey(const ValueKey('entry-type-all')));
     }
     await tester.tap(find.byKey(ValueKey('entry-type-$value')));
     await tester.tap(find.text('Apply types'));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 250)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 250)),
+    );
     await tester.pumpAndSettle();
     return;
   }
@@ -516,10 +523,14 @@ void main() {
         expect(find.textContaining('3 valid rows'), findsOneWidget);
         await selectCsvCard(tester, 'csv-type', 'expense');
         expect(find.textContaining('2 valid rows'), findsOneWidget);
-        await tester.runAsync(() async {
-          await tester.tap(find.text('Import transactions'));
-          await Future<void>.delayed(const Duration(milliseconds: 200));
-        });
+        await tester.runAsync(
+          tester
+                  .widget<FilledButton>(
+                    find.widgetWithText(FilledButton, 'Import transactions'),
+                  )
+                  .onPressed!
+              as Future<void> Function(),
+        );
         await tester.pumpAndSettle();
         expect(
           find.text('Imported 0 transactions. Skipped 2 existing matches.'),

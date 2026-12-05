@@ -58,6 +58,35 @@ void main() {
   );
 
   final index = LedgerIndex(entries);
+  int filteredScans() {
+    var count = 0;
+    for (var i = 0; i < 100; i++) {
+      count += index
+          .search()
+          .where((e) => e.accountId == 1 || e.destinationId == 1)
+          .length;
+    }
+    return count;
+  }
+
+  int cachedFilters() {
+    var count = 0;
+    for (var i = 0; i < 100; i++) {
+      count += index.search(accountId: 1).length;
+    }
+    return count;
+  }
+
+  if (filteredScans() != cachedFilters()) {
+    throw StateError('Account filters disagree.');
+  }
+  stdout.writeln(
+    '100 repeated account scans: ${medianMicroseconds(filteredScans) / 1000} ms',
+  );
+  stdout.writeln(
+    '100 cached account filters: ${medianMicroseconds(cachedFilters) / 1000} ms',
+  );
+
   // Report preparation is paid before publishing a snapshot, not while the
   // month title/list are animating. Compare first visits, excluding preparation.
   double firstVisits(LedgerIndex ledger) {

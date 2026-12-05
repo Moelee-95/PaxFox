@@ -10,6 +10,7 @@ Future<bool> confirmAction(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
+        scrollable: true,
         content: Text(message),
         actions: [
           TextButton(
@@ -33,6 +34,7 @@ Future<bool?> chooseTransactionDeletion(
   context: context,
   builder: (context) => AlertDialog(
     title: Text(title),
+    scrollable: true,
     content: const Text(
       'Delete from reports and choose how to handle account balances. Reverse account movement returns expenses to the account and deducts income or refunds. Transfers reverse both sides. Linked debt settlements are restored.',
     ),

@@ -50,6 +50,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.notificationsEnabled, isTrue);
   });
+  testWidgets(
+    'settings group controls and keep reminder guidance in its info dialog',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
+            child: SettingsScreen(store: store),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(Card), findsNWidgets(3));
+      expect(find.textContaining('Turning this off'), findsNothing);
+      final help = find.byWidgetPredicate(
+        (w) => w is Icon && w.semanticLabel == 'Payment reminders',
+      );
+      await tester.tap(help);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Turning this off'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byType(DropdownButtonFormField<bool>));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
   test(
     'timeout defaults, validates limits and reloads persisted values',
     () async {
@@ -130,6 +162,7 @@ void main() {
       ),
       findsNothing,
     );
+    await tester.ensureVisible(find.byType(DropdownButtonFormField<bool>));
     await tester.tap(find.byType(DropdownButtonFormField<bool>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Manual API key').last);

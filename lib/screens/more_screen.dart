@@ -16,12 +16,6 @@ enum MoreDestination {
     Icons.category_outlined,
     Colors.orange,
   ),
-  accounts(
-    'Accounts',
-    'Manage your accounts and outstanding debts',
-    Icons.account_balance_wallet_outlined,
-    Colors.green,
-  ),
   recurring(
     'Recurring payments',
     'Manage your scheduled income and expenses',
@@ -36,7 +30,7 @@ enum MoreDestination {
   ),
   settings(
     'Settings',
-    'Manage your invoice extraction preferences',
+    'Notifications, currency and invoice scanning',
     Icons.settings_outlined,
     Colors.indigo,
   );

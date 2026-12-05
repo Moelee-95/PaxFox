@@ -6,7 +6,8 @@ import 'package:moneva/core/data/ledger_store.dart';
 import 'package:moneva/core/domain/ledger.dart';
 import 'package:moneva/core/domain/recurring.dart';
 import 'package:moneva/core/presentation/debt_editor.dart';
-import 'package:moneva/screens/accounts_screen.dart';
+import 'package:moneva/screens/account_form.dart';
+import 'package:moneva/screens/overview_screen.dart';
 import 'package:moneva/screens/recurring_screen.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -166,10 +167,16 @@ void main() {
           const Debt(name: 'Loan', amount: 1000, currency: Currency.eur),
         ),
       );
-      await tester.pumpWidget(MaterialApp(home: AccountsScreen(store: store)));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OverviewScreen(store: store, onOpenRecurring: () {}),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(FloatingActionButton), findsNothing);
-      expect(find.text('Bank accounts & cash'), findsOneWidget);
+      expect(find.text('Accounts'), findsOneWidget);
       await tester.ensureVisible(find.text('Loan'));
       await tester.tap(find.text('Loan'));
       await tester.pumpAndSettle();
@@ -189,18 +196,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(DebtEditor), findsNothing);
       expect(store.debts.single.name, 'Loan');
-      await tester.ensureVisible(find.byTooltip('Cannot go below zero').first);
-      await tester.tap(find.byTooltip('Cannot go below zero').first);
+      tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.longPress(find.byTooltip('Cannot go below zero').first);
       await tester.pumpAndSettle();
       expect(find.text('Cannot go below zero'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets('unused bank editor offers confirmed deletion', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: AccountsScreen(store: store)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: OverviewScreen(store: store, onOpenRecurring: () {}),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bank'));
+    await tester.tap(find.byTooltip('Edit Bank'));
     await tester.runAsync(() async {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     });

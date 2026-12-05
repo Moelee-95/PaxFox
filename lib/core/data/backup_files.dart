@@ -1,9 +1,10 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+
+import 'file_export.dart';
 
 class PickedBackupFile {
   PickedBackupFile(this.directory, this.file);
@@ -15,8 +16,6 @@ class PickedBackupFile {
 /// File-based adapters keep large archives off the platform channel and avoid
 /// loading the entire ZIP into Dart memory just to save or select it.
 class BackupFiles {
-  static const _channel = MethodChannel('paxfox/backup_files');
-
   static Future<PickedBackupFile?> pick() async {
     final selected = await FilePicker.pickFile(
       type: FileType.custom,
@@ -32,14 +31,15 @@ class BackupFiles {
       final sink = file.openWrite();
       var length = 0;
       try {
-        await for (final chunk in selected.readAsByteStream()) {
-          length += chunk.length;
-          if (length > 2 * 1024 * 1024 * 1024) {
-            throw const FormatException('Choose a backup smaller than 2 GB.');
-          }
-          sink.add(chunk);
-          await sink.flush();
-        }
+        await sink.addStream(
+          selected.readAsByteStream().map((chunk) {
+            length += chunk.length;
+            if (length > 2 * 1024 * 1024 * 1024) {
+              throw const FormatException('Choose a backup smaller than 2 GB.');
+            }
+            return chunk;
+          }),
+        );
       } finally {
         await sink.close();
       }
@@ -50,25 +50,6 @@ class BackupFiles {
     }
   }
 
-  static Future<bool> save(File file) async {
-    if (Platform.isAndroid || Platform.isIOS) {
-      return await _channel.invokeMethod<bool>('save', {
-            'path': file.path,
-            'name': p.basename(file.path),
-          }) ??
-          false;
-    }
-    final directory = await FilePicker.getDirectoryPath(
-      dialogTitle: 'Choose backup folder',
-    );
-    if (directory == null) return false;
-    final target = File(p.join(directory, p.basename(file.path)));
-    if (await target.exists()) {
-      throw const FormatException(
-        'A backup with this name already exists. Choose another folder.',
-      );
-    }
-    await file.copy(target.path);
-    return true;
-  }
+  static Future<bool> save(File file) =>
+      FileExport.save(file, title: 'Choose backup folder');
 }

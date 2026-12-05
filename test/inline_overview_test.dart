@@ -1,4 +1,5 @@
 import 'helpers/sheet_helpers.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moneva/core/data/ledger_store.dart';
@@ -6,7 +7,7 @@ import 'package:moneva/core/domain/ledger.dart';
 import 'package:moneva/core/presentation/account_balance_card.dart';
 import 'package:moneva/core/presentation/metric_card.dart';
 import 'package:moneva/main.dart';
-import 'package:moneva/screens/accounts_screen.dart';
+import 'package:moneva/screens/account_form.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -211,6 +212,15 @@ void main() {
       await tester.tap(find.byTooltip('Edit $longName'));
       await tester.pumpAndSettle();
       expect(find.byType(AccountForm), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byTooltip('Add account'));
+      await tester.tap(find.byTooltip('Add account'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<AccountForm>(find.byType(AccountForm)).account,
+        isNull,
+      );
       expect(tester.takeException(), isNull);
     },
   );

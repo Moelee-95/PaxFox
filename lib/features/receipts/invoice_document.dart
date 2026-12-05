@@ -4,11 +4,11 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'invoice_images.dart';
+import '../../core/data/file_export.dart';
 
 class InvoiceDocument {
   const InvoiceDocument.stored(String path) : storedPath = path, file = null;
@@ -23,7 +23,6 @@ typedef InvoiceDocumentPage = ({ImageProvider image, int pages});
 
 class InvoiceDocuments {
   static const _renderer = MethodChannel('paxfox/invoice_documents');
-  static const _exporter = MethodChannel('paxfox/backup_files');
 
   static Future<InvoiceDocumentPage> load(File file, int page) async {
     if (p.extension(file.path).toLowerCase() == '.pdf') {
@@ -81,20 +80,11 @@ class InvoiceDocuments {
       final name =
           'paxfox_invoice_${DateTime.now().microsecondsSinceEpoch}_document_${index + 1}$extension';
       final copy = await original.copy(p.join(directory.path, name));
-      if (Platform.isAndroid || Platform.isIOS) {
-        return await _exporter.invokeMethod<bool>('saveDocument', {
-              'path': copy.path,
-              'name': name,
-            }) ??
-            false;
-      }
-      // Reuse the desktop directory picker without buffering the original.
-      final folder = await FilePicker.getDirectoryPath(
-        dialogTitle: 'Save invoice document',
+      return await FileExport.save(
+        copy,
+        title: 'Save invoice document',
+        document: true,
       );
-      if (folder == null) return false;
-      await copy.copy(p.join(folder, name));
-      return true;
     } finally {
       await directory.delete(recursive: true);
     }

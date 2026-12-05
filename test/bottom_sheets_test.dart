@@ -1,9 +1,10 @@
+import 'helpers/preview_fonts.dart';
+
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moneva/core/data/ledger_store.dart';
 import 'package:moneva/core/domain/ledger.dart';
@@ -23,16 +24,7 @@ void main() {
   final preview = GlobalKey();
   setUpAll(() async {
     sqfliteFfiInit();
-    if (!const bool.fromEnvironment('CAPTURE_UI')) return;
-    for (final item in {
-      'PaxFoxRoboto': 'assets/fonts/Roboto-Regular.ttf',
-      'MaterialIcons': 'C:/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-    }.entries) {
-      final bytes = await File(item.value).readAsBytes();
-      await (FontLoader(
-        item.key,
-      )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
-    }
+    await loadPreviewFonts(testAliases: false);
   });
   setUp(() async {
     store = await LedgerStore.open(

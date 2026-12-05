@@ -129,3 +129,22 @@ Native runs also checked a 500x700 JPEG remained byte-identical, output pixel bo
 Use `assembleDebug` to include the legacy comparison; that comparison uses a separately killable isolate with a two-minute bound. Verify the APK package ID before installing and remove only the benchmark package afterward. Per-fixture `PAXFOX_IMAGE_RESULT` logs are authoritative because Android may truncate the aggregate JSON line. Local results/logs: `build/image-benchmark-baseline-results.json`, `build/image-benchmark-native-release-results.json`, `build/image-benchmark-native-debug-results.json`, `build/image-benchmark-legacy-debug-results.json` and matching device logs. The benchmark package was removed; the production app/database were untouched.
 
 Validation: 11 image-preparation tests and 7 scanner tests pass, including strict pixel rounding, cancellation/retry serialization, stale queued job skipping, source preservation and cache reuse. Analyzer clean. Full suite: 220 passed, with the previously observed unrelated category-screen large-text ListTile layout failure in `bottom_sheets_test.dart`.
+
+
+## Consolidation and release-size pass (2026-12-05)
+
+Transaction lists without invoice metadata now build visible rows directly instead of constructing buckets, records, totals and key maps for every ledger entry. Invoice layouts are cached by immutable snapshot/filter identity and invalidated on collapse changes. Account/type filters share the LedgerIndex cache (up to 16 result lists); searches include either transfer side and cache by account as well as text/type. Cashflow painting has its own repaint boundary. Reduced-motion menus bypass AnimatedSize rather than running a zero-duration layout animation.
+
+A synthetic 100,000-entry host run measured 100 repeated account scans at 69.698 ms versus 0.028 ms for warmed cached lookups, with equal results. This measures avoided repeated work, excluding first-use cache construction.
+
+On SM-S916B / Android 17 / 60 Hz, using the existing isolated 24,000-entry profile harness, before/after build p95 was 28.536/12.266 ms for transaction month visits, 18.137/9.362 ms for monthly overview and 10.370/9.163 ms for warmed main navigation. Transaction build frames over 16.67 ms dropped from 9/153 to 4/153; monthly overview from 8/156 to 0/156. No measured raster frame exceeded 16.67 ms. Snapshot refresh measured 492/558 ms, so this pass does not establish a refresh improvement. These are single-run synthetic observations with device/load variability, not guarantees for every user database. Raw results are under ignored build/optimization-device-{before,after}.json. The isolated benchmark never opens production data.
+
+The original universal APK was 69,429,032 bytes (66.2 MiB). The first optimized ARM64 size-analysis APK was 23,285,934 bytes (22.2 MiB). Architecture-specific delivery accounts for most of this reduction; removing the unused Cupertino font and bundled mobile SQLite also reduces payload. Tests, logs, design files and benchmark tools are not bundled app assets. Use per-ABI APKs for direct distribution and a signed App Bundle for Play; see RELEASING.md. Do not compare a universal upload file with a device download as if they were identical artifacts.
+
+Windows/Linux data-layer FFI uses system SQLite; Windows resolves winsqlite3. Android/iOS continue using their existing sqflite plugin, with unchanged migrations and schema. Full backup/restore and migration tests must remain part of release checks.
+
+
+Split APKs after export consolidation measured ARMv7 19.87 MiB, ARM64 22.00 MiB and x86_64 23.54 MiB. ZIP inspection confirmed no bundled sqlite3 library. The ARM64 device artifact is about 67% smaller than the old universal APK; this includes changing distribution format, not a 67% reduction of Dart application code.
+
+
+Verification: all 358 tests passed; the 42 rendered-layout tests passed with CAPTURE_UI=true after consolidating preview fonts through test/helpers/preview_fonts.dart and removing hardcoded SDK/cache paths. Existing failing navigation tests now request reduced motion instead of waiting for the intentional continuous Cashflow animation; the menu's reduced-motion layout bug and narrow date tile were fixed. CSV async imports await completion instead of a fixed delay. No financial tests were deleted. A further 14 query/cache tests passed after the final bounded-cache adjustment. Analyzer and release-build results are recorded in build/optimization-* reports.

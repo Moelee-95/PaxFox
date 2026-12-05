@@ -1,3 +1,4 @@
+import 'helpers/preview_fonts.dart';
 import 'helpers/sheet_helpers.dart';
 
 import 'dart:io';
@@ -8,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'helpers/wait_for_store.dart';
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moneva/core/data/ledger_store.dart';
 import 'package:moneva/core/domain/ledger.dart';
@@ -24,19 +24,7 @@ void main() {
   late LedgerStore store;
   final previewKey = GlobalKey();
   setUpAll(() async {
-    if (!const bool.fromEnvironment('CAPTURE_UI')) return;
-    final bytes = await File('assets/fonts/Roboto-Regular.ttf').readAsBytes();
-    for (final family in ['PaxFoxRoboto', 'Roboto', 'Ahem']) {
-      await (FontLoader(
-        family,
-      )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
-    }
-    final icons = await File(
-      'C:/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-    ).readAsBytes();
-    await (FontLoader(
-      'MaterialIcons',
-    )..addFont(Future.value(ByteData.sublistView(icons)))).load();
+    await loadPreviewFonts(testAliases: true);
   });
   setUp(() async {
     sqfliteFfiInit();
@@ -267,12 +255,21 @@ void main() {
       );
       await tester.pumpAndSettle();
       await preview(tester, 'more-profile');
-      await tester.ensureVisible(find.widgetWithText(ListTile, 'Accounts'));
-      await tester.tap(find.widgetWithText(ListTile, 'Accounts'));
+      expect(find.widgetWithText(ListTile, 'Accounts'), findsNothing);
+      await tester.tap(find.text('Overview'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Family loan'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const PageStorageKey('account-overview')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.text('Family loan'), findsOneWidget);
       await preview(tester, 'accounts-management');
-      await closeTopPage(tester);
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(

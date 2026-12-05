@@ -87,178 +87,201 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.currency_exchange),
-              title: const Text('Currency exchange defaults'),
-              subtitle: const Text(
-                'Rates for debts, receivables and settlements',
+            _SettingsSection(
+              title: 'Notifications',
+              icon: Icons.notifications_outlined,
+              info: const InfoButton(
+                title: 'Payment reminders',
+                message: 'Phone reminders cover manual recurring payments and debt deadlines. Changes apply immediately. Turning this off removes phone reminders; pending payments and the notification bell inside PaxFox remain available. Your phone must also allow notifications for PaxFox.',
               ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => CurrencyExchangeScreen(store: widget.store),
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'Notifications',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            ListenableBuilder(
-              listenable: widget.store,
-              builder: (context, _) => SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Payment reminder notifications'),
-                subtitle: const Text(
-                  'Show phone reminders for manual recurring payments and debt deadlines. Changes apply immediately.',
-                ),
-                value: widget.store.notificationsEnabled,
-                onChanged: notificationAction.busy ? null : setNotifications,
-              ),
-            ),
-            const Text(
-              'Turning this off removes phone reminders. Pending payments and the notification bell inside PaxFox remain available.',
-            ),
-            if (notificationAction.error != null)
-              Text(
-                notificationAction.error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            const SizedBox(height: 24),
-            Row(
               children: [
-                Expanded(
-                  child: Text(
-                    'Invoice scanning',
-                    style: Theme.of(context).textTheme.titleLarge,
+                ListenableBuilder(
+                  listenable: widget.store,
+                  builder: (context, _) => SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Payment reminder notifications'),
+                    subtitle: const Text(
+                      'Recurring payments and debt deadlines',
+                    ),
+                    value: widget.store.notificationsEnabled,
+                    onChanged: notificationAction.busy
+                        ? null
+                        : setNotifications,
                   ),
                 ),
-
-                InfoButton(
-                  title: 'Invoice scanning settings',
-                  message: '30–900 seconds (up to 15 minutes). Default: 180. Long invoices may need more time. This limit covers image preparation, connection and Gemini extraction. Changes apply to the next extraction. Cancel and Back remain available. Gemini does not report a completion percentage for this request. The scanner shows the current stage and elapsed time instead. A timeout is still needed if the connection stalls.',
+                if (notificationAction.error != null)
+                  Text(
+                    notificationAction.error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _SettingsSection(
+              title: 'Currency',
+              icon: Icons.currency_exchange,
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Currency exchange defaults'),
+                  subtitle: const Text(
+                    'Rates for debts, receivables and settlements',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          CurrencyExchangeScreen(store: widget.store),
+                    ),
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: timeout,
-              enabled: !saving,
-              decoration: const InputDecoration(
-                labelText: 'Extraction timeout (seconds)',
+            const SizedBox(height: 16),
+            _SettingsSection(
+              title: 'Invoice scanning',
+              icon: Icons.document_scanner_outlined,
+              info: const InfoButton(
+                title: 'Invoice scanning settings',
+                message: 'Selected documents are sent to Gemini for extraction. Settings below apply to the next scan. The timeout covers image preparation, connection and extraction (30 to 900 seconds; default 180). Longer invoices may need more time. Cancel and Back remain available. Progress shows the current stage and elapsed time rather than a completion percentage. Scanner credentials are saved locally on this device.',
               ),
-              keyboardType: TextInputType.number,
-              validator: (s) {
-                final value = int.tryParse(s?.trim() ?? '');
-                return value == null || value < 30 || value > 900
-                    ? 'Enter a whole number from 30 to 900.'
-                    : null;
-              },
-            ),
-            const SizedBox(height: 20),
-            DropdownButtonFormField<bool>(
-              initialValue: useManualKey,
-              decoration: const InputDecoration(labelText: 'Gemini key source'),
-              items: const [
-                DropdownMenuItem(
-                  value: false,
-                  child: Text('Online encrypted JSON'),
+              children: [
+                TextFormField(
+                  controller: timeout,
+                  enabled: !saving,
+                  decoration: const InputDecoration(
+                    labelText: 'Extraction timeout (seconds)',
+                  ),
+                  keyboardType: TextInputType.number,
+                  validator: (s) {
+                    final value = int.tryParse(s?.trim() ?? '');
+                    return value == null || value < 30 || value > 900
+                        ? 'Enter a whole number from 30 to 900.'
+                        : null;
+                  },
                 ),
-                DropdownMenuItem(value: true, child: Text('Manual API key')),
-              ],
-              onChanged: saving
-                  ? null
-                  : (value) => setState(() => useManualKey = value!),
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: sourceUrl,
-              enabled: !saving && !useManualKey,
-              decoration: const InputDecoration(
-                labelText: 'Encrypted JSON source URL',
-              ),
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              validator: (value) =>
-                  LedgerStore.validGeminiConfigUrl(value ?? '')
-                  ? null
-                  : 'Enter a valid HTTPS URL.',
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: manualKey,
-              enabled: !saving && useManualKey,
-              obscureText: !showKey,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(
-                labelText: 'Manual Gemini API key',
-                suffixIcon: IconButton(
-                  tooltip: showKey ? 'Hide API key' : 'Show API key',
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Scanner connection',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
+                    const InfoButton(
+                      title: 'Get a Gemini API key',
+                      message: 'Use the encrypted configuration source or select Manual API key to use your own key. To create a key, sign in to Google AI Studio. Copy it, select Manual API key, paste it below, then save settings.',
+                      details: _GeminiKeyHelpLinks(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<bool>(
+                  isExpanded: true,
+                  initialValue: useManualKey,
+                  decoration: const InputDecoration(
+                    labelText: 'Gemini key source',
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: false,
+                      child: Text(
+                        'Online encrypted JSON',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    DropdownMenuItem(
+                      value: true,
+                      child: Text(
+                        'Manual API key',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                  onChanged: saving
+                      ? null
+                      : (value) => setState(() => useManualKey = value!),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: sourceUrl,
+                  enabled: !saving && !useManualKey,
+                  decoration: const InputDecoration(
+                    labelText: 'Encrypted JSON source URL',
+                  ),
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  validator: (value) =>
+                      LedgerStore.validGeminiConfigUrl(value ?? '')
+                      ? null
+                      : 'Enter a valid HTTPS URL.',
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: manualKey,
+                  enabled: !saving && useManualKey,
+                  obscureText: !showKey,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: InputDecoration(
+                    labelText: 'Manual Gemini API key',
+                    suffixIcon: IconButton(
+                      tooltip: showKey ? 'Hide API key' : 'Show API key',
+                      onPressed: saving
+                          ? null
+                          : () => setState(() => showKey = !showKey),
+                      icon: Icon(
+                        showKey ? Icons.visibility_off : Icons.visibility,
+                      ),
+                    ),
+                  ),
+                  validator: (value) =>
+                      !useManualKey || LedgerStore.validGeminiKey(value ?? '')
+                      ? null
+                      : 'Enter a valid Gemini API key.',
+                ),
+                const SizedBox(height: 16),
+                if (error != null)
+                  Text(
+                    error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                const SizedBox(height: 24),
+                FilledButton(
                   onPressed: saving
                       ? null
-                      : () => setState(() => showKey = !showKey),
-                  icon: Icon(showKey ? Icons.visibility_off : Icons.visibility),
-                ),
-              ),
-              validator: (value) =>
-                  !useManualKey || LedgerStore.validGeminiKey(value ?? '')
-                  ? null
-                  : 'Enter a valid Gemini API key.',
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Saved locally on this device.',
-                    style: Theme.of(context).textTheme.bodySmall,
+                      : () async {
+                          if (!form.currentState!.validate()) {
+                            return;
+                          }
+                          final saved = await action.run(
+                            () => widget.store.saveInvoiceSettings(
+                              seconds: int.parse(timeout.text.trim()),
+                              configUrl: sourceUrl.text,
+                              useManualKey: useManualKey,
+                              manualKey: manualKey.text,
+                            ),
+                            failureMessage:
+                                'Could not save settings. Please retry.',
+                          );
+                          if (saved && context.mounted) {
+                            Navigator.pop(context);
+                          }
+                        },
+                  child: BusyLabel(
+                    busy: saving,
+                    label: saving ? 'Saving...' : 'Save settings',
                   ),
                 ),
-                const InfoButton(
-                  title: 'Get a Gemini API key',
-                  message:
-                      'Sign in to Google AI Studio and create an API key. '
-                      'Copy it, select Manual API key here, paste it into the '
-                      'key field, then save settings.',
-                  details: _GeminiKeyHelpLinks(),
-                ),
               ],
-            ),
-            const SizedBox(height: 16),
-            if (error != null)
-              Text(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      if (!form.currentState!.validate()) {
-                        return;
-                      }
-                      final saved = await action.run(
-                        () => widget.store.saveInvoiceSettings(
-                          seconds: int.parse(timeout.text.trim()),
-                          configUrl: sourceUrl.text,
-                          useManualKey: useManualKey,
-                          manualKey: manualKey.text,
-                        ),
-                        failureMessage:
-                            'Could not save settings. Please retry.',
-                      );
-                      if (saved && context.mounted) {
-                        Navigator.pop(context);
-                      }
-                    },
-              child: BusyLabel(
-                busy: saving,
-                label: saving ? 'Saving...' : 'Save settings',
-              ),
             ),
           ],
         ),
@@ -315,5 +338,46 @@ class _GeminiKeyHelpLinksState extends State<_GeminiKeyHelpLinks> {
           style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
     ],
+  );
+}
+
+class _SettingsSection extends StatelessWidget {
+  const _SettingsSection({
+    required this.title,
+    required this.icon,
+    required this.children,
+    this.info,
+  });
+  final String title;
+  final IconData icon;
+  final Widget? info;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: EdgeInsets.zero,
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              ?info,
+            ],
+          ),
+          const SizedBox(height: 8),
+          ...children,
+        ],
+      ),
+    ),
   );
 }

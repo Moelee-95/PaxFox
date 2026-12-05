@@ -1,10 +1,11 @@
+import 'helpers/preview_fonts.dart';
+
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moneva/core/domain/ledger.dart';
 import 'package:moneva/core/domain/ledger_queries.dart';
@@ -28,16 +29,7 @@ void main() {
     category: 'Other',
   );
   setUpAll(() async {
-    if (!const bool.fromEnvironment('CAPTURE_UI')) return;
-    for (final font in {
-      'PaxFoxRoboto': 'assets/fonts/Roboto-Regular.ttf',
-      'MaterialIcons': 'C:/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-    }.entries) {
-      final bytes = await File(font.value).readAsBytes();
-      await (FontLoader(
-        font.key,
-      )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
-    }
+    await loadPreviewFonts(testAliases: false);
   });
   Future<void> launch(
     WidgetTester tester,

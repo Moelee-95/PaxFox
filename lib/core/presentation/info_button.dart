@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'information_dialog.dart';
+
 class InfoButton extends StatelessWidget {
   const InfoButton({
     super.key,
@@ -16,22 +18,11 @@ class InfoButton extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     tooltip: message,
     icon: Icon(Icons.info_outline, semanticLabel: title),
-    onPressed: () => showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        scrollable: true,
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [Text(message), ?details],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
+    onPressed: () => showInformation(
+      context,
+      title: title,
+      message: message,
+      details: details,
     ),
   );
 }

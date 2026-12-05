@@ -26,9 +26,7 @@ class AccountBalanceCard extends StatelessWidget {
           Row(
             children: [
               Icon(
-                !account.available
-                    ? Icons.lock_outline
-                    : account.kind == AccountKind.cash
+                account.kind == AccountKind.cash
                     ? Icons.payments_outlined
                     : Icons.account_balance_outlined,
                 size: 18,
@@ -52,26 +50,73 @@ class AccountBalanceCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              account.reportingCurrency.display(account.toBase(balance)),
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: balance < 0 ? Theme.of(context).colorScheme.error : null,
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        account.reportingCurrency.display(
+                          account.toBase(balance),
+                        ),
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(
+                              color: balance < 0
+                                  ? Theme.of(context).colorScheme.error
+                                  : null,
+                            ),
+                      ),
+                    ),
+                    if (account.currency != account.reportingCurrency)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          account.currency.display(balance),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _policyIcon(
+                    account.canOverdraw
+                        ? Icons.credit_score_outlined
+                        : Icons.shield_outlined,
+                    account.canOverdraw
+                        ? 'Overdraft allowed'
+                        : 'Cannot go below zero',
+                  ),
+                  if (!account.available)
+                    _policyIcon(
+                      Icons.lock_outline,
+                      'Blocked account: cannot fund spending or outgoing transfers',
+                    ),
+                  _policyIcon(
+                    Icons.account_balance_wallet_outlined,
+                    'Included in account wealth',
+                  ),
+                ],
+              ),
+            ],
           ),
-          if (account.currency != account.reportingCurrency)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                account.currency.display(balance),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
         ],
       ),
+    ),
+  );
+
+  Widget _policyIcon(IconData icon, String message) => Tooltip(
+    message: message,
+    child: Padding(
+      padding: const EdgeInsets.all(8),
+      child: Icon(icon, size: 20),
     ),
   );
 }

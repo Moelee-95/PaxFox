@@ -469,31 +469,42 @@ class _TransactionFormState extends State<TransactionForm> {
         ],
         const SizedBox(height: 12),
         Card(
-          child: ListTile(
-            title: Text('Date: ${dayKey(date)}'),
-            leading: const Icon(Icons.calendar_today),
-            trailing: TextButton(
-              onPressed: saving
-                  ? null
-                  : () => setState(() {
-                      final today = DateTime.now();
-                      date = DateTime(today.year, today.month, today.day - 1);
-                    }),
-              child: const Text('Yesterday'),
-            ),
-            onTap: saving
-                ? null
-                : () async {
-                    final chosen = await showDatePicker(
-                      context: context,
-                      initialDate: date,
-                      firstDate: DateTime(1900),
-                      lastDate: DateTime(2100),
-                    );
-                    if (chosen != null && mounted) {
-                      setState(() => date = chosen);
-                    }
-                  },
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final stacked =
+                  constraints.maxWidth < 360 ||
+                  MediaQuery.textScalerOf(context).scale(14) > 18;
+              final yesterday = TextButton(
+                onPressed: saving
+                    ? null
+                    : () => setState(() {
+                        final today = DateTime.now();
+                        date = DateTime(today.year, today.month, today.day - 1);
+                      }),
+                child: const Text('Yesterday'),
+              );
+              return ListTile(
+                title: Text('Date: ${dayKey(date)}'),
+                leading: const Icon(Icons.calendar_today),
+                trailing: stacked ? null : yesterday,
+                subtitle: stacked
+                    ? Align(alignment: Alignment.centerLeft, child: yesterday)
+                    : null,
+                onTap: saving
+                    ? null
+                    : () async {
+                        final chosen = await showDatePicker(
+                          context: context,
+                          initialDate: date,
+                          firstDate: DateTime(1900),
+                          lastDate: DateTime(2100),
+                        );
+                        if (chosen != null && mounted) {
+                          setState(() => date = chosen);
+                        }
+                      },
+              );
+            },
           ),
         ),
         if (createdAt != null)

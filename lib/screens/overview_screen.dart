@@ -9,7 +9,7 @@ import '../core/presentation/monthly_savings_chart.dart';
 import '../core/presentation/responsive_pair.dart';
 import '../core/domain/ledger.dart';
 import '../core/presentation/debt_editor.dart';
-import 'accounts_screen.dart';
+import 'account_form.dart';
 import 'debt_settlement_form.dart';
 import '../core/presentation/debt_balance_card.dart';
 import '../core/presentation/app_sheet.dart';
@@ -94,10 +94,31 @@ class OverviewScreen extends StatelessWidget {
                     onPressed: onOpenRecurring,
                     child: const Text('Review unpaid recurring payments'),
                   ),
-                Text(
-                  'Account balances today',
-                  style: theme.textTheme.titleLarge,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Accounts',
+                        style: theme.textTheme.titleLarge,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Add account',
+                      icon: const Icon(Icons.add),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => AccountForm(store: store),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
+                Text(
+                  store.currency.display(store.currentBalances.wealth),
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
                 if (accounts.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 12),

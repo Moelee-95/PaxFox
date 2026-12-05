@@ -29,9 +29,10 @@ class LedgerIndex {
     for (final entry in entries)
       '${entry.description} ${entry.notes} ${entry.category}'.toLowerCase(),
   ];
-  final _typeResults = <EntryType, List<LedgerEntry>>{};
+  final _filterResults = <(EntryType?, int?), List<LedgerEntry>>{};
   String? _lastQuery;
   EntryType? _lastType;
+  int? _lastAccount;
   List<LedgerEntry>? _lastResult;
 
   MonthlyLedger forMonth(DateTime month) {
@@ -42,21 +43,45 @@ class LedgerIndex {
     );
   }
 
-  List<LedgerEntry> search({String query = '', EntryType? type}) {
+  List<LedgerEntry> search({
+    String query = '',
+    EntryType? type,
+    int? accountId,
+  }) {
     final normalized = query.toLowerCase();
     if (normalized.isEmpty) {
-      if (type == null) return entries;
-      return _typeResults.putIfAbsent(
-        type,
-        () => List.unmodifiable(entries.where((entry) => entry.type == type)),
+      if (type == null && accountId == null) return entries;
+      final key = (type, accountId);
+      final cached = _filterResults[key];
+      if (cached != null) return cached;
+      // Bound retained result lists when many account/type pairs are used.
+      if (_filterResults.length >= 16) {
+        _filterResults.remove(_filterResults.keys.first);
+      }
+      return _filterResults[key] = List.unmodifiable(
+        entries.where(
+          (entry) =>
+              (type == null || entry.type == type) &&
+              (accountId == null ||
+                  entry.accountId == accountId ||
+                  entry.destinationId == accountId),
+        ),
       );
     }
-    if (_lastQuery == normalized && _lastType == type) return _lastResult!;
+    if (_lastQuery == normalized &&
+        _lastType == type &&
+        _lastAccount == accountId) {
+      return _lastResult!;
+    }
     _lastQuery = normalized;
     _lastType = type;
+    _lastAccount = accountId;
     return _lastResult = List.unmodifiable([
       for (var i = 0; i < entries.length; i++)
         if ((type == null || entries[i].type == type) &&
+            (accountId == null ||
+                entries[i].accountId == accountId ||
+                entries[i].destinationId == accountId) &&
             _searchText[i].contains(normalized))
           entries[i],
     ]);

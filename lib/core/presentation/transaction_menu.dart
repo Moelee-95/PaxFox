@@ -141,10 +141,8 @@ class _CreationMenuState extends State<_CreationMenu> {
         shadowColor: Colors.black.withValues(alpha: .12),
         borderRadius: BorderRadius.circular(24),
         clipBehavior: Clip.antiAlias,
-        child: AnimatedSize(
+        child: _MenuSize(
           duration: duration,
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.bottomCenter,
           child: AnimatedSwitcher(
             duration: duration,
             switchInCurve: Curves.easeOut,
@@ -322,4 +320,20 @@ class _CreationMenuState extends State<_CreationMenu> {
       ),
     );
   }
+}
+
+/// Avoid zero-duration layout animations when the OS requests reduced motion.
+class _MenuSize extends StatelessWidget {
+  const _MenuSize({required this.duration, required this.child});
+  final Duration duration;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => duration == Duration.zero
+      ? child
+      : AnimatedSize(
+          duration: duration,
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.bottomCenter,
+          child: child,
+        );
 }
