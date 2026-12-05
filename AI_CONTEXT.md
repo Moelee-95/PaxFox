@@ -196,3 +196,12 @@ Full-backup validation: analyzer clean; 67 focused backup/UI/CSV/reminder/ledger
 
 
 Optimization handoff (2026-12-05): ordinary transaction rows bypass invoice grouping; grouped layouts and account/type filters cache immutable results (filter cache capped at 16). Shared information_dialog.dart, confirmation_dialog.dart and file_export.dart standardize help, confirmations and file downloads. Reduced-motion creation menus bypass layout animation; Cashflow paint is isolated. SQLite FFI uses OS SQLite (winsqlite3 on Windows), while mobile retains sqflite. Use tool/build_release.dart for checked split APKs; --store requires private android/key.properties. See docs/RELEASING.md and latest PERFORMANCE.md measurements. Root generated logs were removed; active regression tests were retained and repaired.
+
+
+Cashflow condition preview (2026-12-05): the controller is capped at 100%, triggering the escape finale. Through 0-50%, periodic loss of footing carries the rat belly-down with the wheel without flipping onto its back. Speed determines one to three decelerating full turns, followed by a stopped pause and recovery; running intervals increase from 5 to 25 seconds with progress. Above 50% there are no mishaps. Fur gradually becomes cleaner, sweat and panting diminish, and the body becomes fuller with stronger muscle contours as progress increases. Presentation only; no persisted data or financial rules.
+
+Cashflow recovery refinement (2026-12-06): carried paws hold a fixed pose, panting/sweat stop during mishaps, and eyes stay closed until recovery. When slowing wheel speed cannot support the rat at an upper crossing, it drops to the bottom and waits for recovery instead of clinging overhead. Sweat uses tapered droplets with highlights. Higher progress adds neck-based head turns, gaze shifts, blinking and brow expression.
+
+Cashflow landing refinement (2026-12-06): carried/landed paws tuck closer to the body, the fall lands inside the track, and the rat is clipped to the inner rim. Recovery pauses, opens the eyes and scans both ways before standing; the stopped wheel begins accelerating with the returning steps.
+
+Cashflow wake-up cue (2026-12-06): a brief stylized whip stroke precedes waking, with impact rays, a startled open-mouth scream pose, recoil and a fading pain tint. This is a silent visual effect, disabled with the existing reduced-motion freeze.

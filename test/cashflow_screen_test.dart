@@ -4,18 +4,23 @@ import 'package:moneva/screens/cashflow_screen.dart';
 
 void main() {
   testWidgets(
-    'zero progress can tumble, recover, and leave the stumble state',
+    'mishaps paint across zero through fifty percent and reset above fifty',
     (tester) async {
       await tester.pumpWidget(
         const MaterialApp(home: Scaffold(body: CashflowScreen())),
       );
       tester.widget<Slider>(find.byType(Slider)).onChanged!(0);
       await tester.pump();
-      for (var frame = 0; frame < 140; frame++) {
-        await tester.pump(const Duration(milliseconds: 100));
-        expect(tester.takeException(), isNull);
+      expect(tester.widget<Slider>(find.byType(Slider)).max, 100);
+      for (final level in [0.0, 25.0, 50.0, 51.0]) {
+        tester.widget<Slider>(find.byType(Slider)).onChanged!(level);
+        await tester.pump();
+        for (var frame = 0; frame < 400; frame++) {
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(tester.takeException(), isNull);
+        }
+        expect(find.text('Test progress: ${level.round()}%'), findsOneWidget);
       }
-      expect(find.text('Test progress: 0%'), findsOneWidget);
       tester.widget<Slider>(find.byType(Slider)).onChanged!(10);
       await tester.pump();
       await tester.pump(const Duration(seconds: 4));
@@ -31,7 +36,7 @@ void main() {
       await tester.pumpWidget(
         const MaterialApp(home: Scaffold(body: CashflowScreen())),
       );
-      for (final target in [100.0, 150.0, 80.0, 110.0]) {
+      for (final target in [100.0, 100.0, 80.0, 100.0]) {
         tester.widget<Slider>(find.byType(Slider)).onChanged!(target);
         await tester.pump();
         for (var frame = 0; frame < 50; frame++) {
@@ -66,7 +71,7 @@ void main() {
             .value,
         .5,
       );
-      for (final value in [0.0, 99.0, 100.0, 150.0, 30.0]) {
+      for (final value in [0.0, 25.0, 50.0, 51.0, 99.0, 100.0, 30.0]) {
         tester.widget<Slider>(find.byType(Slider)).onChanged!(value);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));

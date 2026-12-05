@@ -2,6 +2,20 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+// Time to the landing, shared by the event clock and the painter.
+double _landingSeconds(double progress) {
+  final level = progress.clamp(0.0, .5);
+  final turns = (3 - level * 4).roundToDouble();
+  final loop = 1.4 + level * 2.6;
+  final duration = turns * 4 * loop;
+  for (var turn = 0; turn < turns; turn++) {
+    final fraction = 1 - math.sqrt(1 - (2 * turn + 1) / (2 * turns));
+    final speed = math.pi / loop * (1 - fraction);
+    if (speed * speed * 81 < 220) return fraction * duration + .7;
+  }
+  return duration;
+}
+
 class CashflowScreen extends StatefulWidget {
   const CashflowScreen({super.key});
 
@@ -41,11 +55,12 @@ class _CashflowScreenState extends State<CashflowScreen> {
           key: const ValueKey('cashflow-progress-slider'),
           value: _progress,
           min: 0,
-          max: 150,
-          divisions: 150,
+          max: 100,
+          divisions: 100,
           label: '${_progress.round()}%',
           semanticFormatterCallback: (value) => '${value.round()} percent',
-          onChanged: (value) => setState(() => _progress = value),
+          onChanged: (value) =>
+              setState(() => _progress = value.clamp(0.0, 100.0)),
         ),
       ],
     ),
@@ -69,7 +84,7 @@ class _RatRaceState extends State<_RatRace> with TickerProviderStateMixin {
 
   late final _stumble = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 12),
+    duration: _stumbleDuration,
   );
 
   Duration get _duration => widget.progress >= 1
@@ -78,13 +93,21 @@ class _RatRaceState extends State<_RatRace> with TickerProviderStateMixin {
           milliseconds: (1400 + widget.progress.clamp(0.0, 1.0) * 2600).round(),
         );
 
+  double get _runSeconds => 5 + widget.progress.clamp(0.0, .5) * 40;
+  double get _rideSeconds => _landingSeconds(widget.progress) + .15;
+  Duration get _stumbleDuration => Duration(
+    milliseconds: ((_runSeconds + _rideSeconds + 2.5) * 1000).round(),
+  );
+
   @override
   void didUpdateWidget(_RatRace oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.progress == 0 && oldWidget.progress != 0) {
-      if (!MediaQuery.disableAnimationsOf(context)) _stumble.repeat();
-    } else if (widget.progress != 0 && oldWidget.progress == 0) {
+    if (widget.progress != oldWidget.progress) {
       _stumble.reset();
+      _stumble.duration = _stumbleDuration;
+      if (widget.progress <= .5 && !MediaQuery.disableAnimationsOf(context)) {
+        _stumble.repeat();
+      }
     }
     if (oldWidget.progress < 1 && widget.progress >= 1) {
       if (MediaQuery.disableAnimationsOf(context)) {
@@ -112,7 +135,7 @@ class _RatRaceState extends State<_RatRace> with TickerProviderStateMixin {
     } else if (!_animation.isAnimating) {
       _animation.repeat();
       if (widget.progress >= 1 && _escape.value < 1) _escape.forward();
-      if (widget.progress == 0 && !_stumble.isAnimating) _stumble.repeat();
+      if (widget.progress <= .5 && !_stumble.isAnimating) _stumble.repeat();
     }
   }
 
@@ -192,24 +215,68 @@ class _RatRacePainter extends CustomPainter {
     final moveToCenter = Curves.easeInOut.transform(
       ((exit - .90) / .10).clamp(0.0, 1.0),
     );
-    final fall = progress == 0
-        ? ((stumble.value - .72) / .28).clamp(0.0, 1.0)
+    final level = progress.clamp(0.0, 1.0);
+    final turns = (3 - level.clamp(0.0, .5) * 4).roundToDouble();
+    final loopSeconds = 1.4 + level * 2.6;
+    final runSeconds = 5 + level.clamp(0.0, .5) * 40;
+    // Decelerate from the running speed through whole turns, then pause.
+    final rideDuration = turns * 4 * loopSeconds;
+    final landedAt = _landingSeconds(level);
+    final wakeAt = landedAt + .15;
+    final elapsed = progress <= .5
+        ? stumble.value * (runSeconds + wakeAt + 2.5) - runSeconds
+        : -1.0;
+    final riding = elapsed >= 0;
+    final ride = (elapsed / rideDuration).clamp(0.0, 1.0);
+    final orbitAngle = math.pi * 2 * turns * (2 * ride - ride * ride);
+    // Lose contact at an upper crossing once centripetal support is too weak.
+    double dropAt = rideDuration;
+    double dropAngle = math.pi * 2 * turns;
+    for (var turn = 0; turn < turns; turn++) {
+      final angle = math.pi * (2 * turn + 1);
+      final fraction = 1 - math.sqrt(1 - angle / (math.pi * 2 * turns));
+      final speed = math.pi / loopSeconds * (1 - fraction);
+      if (speed * speed * 81 < 220) {
+        dropAt = fraction * rideDuration;
+        dropAngle = angle;
+        break;
+      }
+    }
+    final dropping = elapsed >= dropAt && dropAt < rideDuration;
+    final drop = ((elapsed - dropAt) / .7).clamp(0.0, 1.0);
+    final fallEase = drop * drop;
+    final ratAngle = dropping ? dropAngle : orbitAngle;
+    final strikeTime = elapsed - wakeAt;
+    final striking = riding && strikeTime >= 0 && strikeTime < .5;
+    final pain = riding && strikeTime >= .2
+        ? (1 - (strikeTime - .2) / 2.3).clamp(0.0, 1.0)
         : 0.0;
-    // At 0% a normal loop lasts 1.4s; a full wheel turn takes 2.8s.
-    // Allow 0.28s to lose footing, 2.8s riding on the back, and 0.28s to rise.
-    final eventSeconds = fall * 3.36;
-    final catchOn = Curves.easeInOut.transform(
-      (eventSeconds / .28).clamp(0.0, 1.0),
-    );
+    final scream = striking && strikeTime >= .2;
+    final waking = ((elapsed - wakeAt - .5) / 1.2).clamp(0.0, 1.0);
+    final scanning = riding && elapsed >= wakeAt + .5 && waking < 1;
     final release = Curves.easeInOut.transform(
-      ((eventSeconds - 3.08) / .28).clamp(0.0, 1.0),
+      ((elapsed - wakeAt - 1.7) / .8).clamp(0.0, 1.0),
     );
+    final catchOn = Curves.easeInOut.transform((elapsed / .18).clamp(0.0, 1.0));
     final carried = catchOn * (1 - release);
-    final rideSeconds = (eventSeconds - .28).clamp(0.0, 2.8);
-    final rideStart = time - rideSeconds / 1.4;
-    final orbitAngle = wheelAngle(time) - wheelAngle(rideStart);
-    // The stumble never drives or retimes the wheel's existing motion.
-    final rotation = wheelAngle(time) * (1 - wheelShift);
+    final startTime = time - math.max(0.0, elapsed) / loopSeconds;
+    // Residual momentum carries the rat a little uphill, then it slides down.
+    final coast = ((elapsed - landedAt) / .65).clamp(0.0, 1.0);
+    final carryUp = math.sin(coast * math.pi) * .28;
+    final landingRide = (landedAt / rideDuration).clamp(0.0, 1.0);
+    final landingAngle =
+        math.pi * 2 * turns * (2 * landingRide - landingRide * landingRide);
+    final stoppedAngle = elapsed < landedAt
+        ? orbitAngle
+        : landingAngle + .32 * (2 * coast - coast * coast);
+    final runningAgain = ((release - .85) / .15).clamp(0.0, 1.0);
+    final rotation =
+        (riding
+            ? wheelAngle(startTime) +
+                  stoppedAngle +
+                  math.pi / loopSeconds * .06 * runningAgain * runningAgain
+            : wheelAngle(time)) *
+        (1 - wheelShift);
     if (happy) {
       canvas.saveLayer(
         const Rect.fromLTWH(-160, -130, 320, 260),
@@ -293,36 +360,97 @@ class _RatRacePainter extends CustomPainter {
     final jog = happy ? 0.0 : blend(.25, .60);
     final walk = happy ? 0.0 : blend(.60, .90);
     final boundWeight = 1 - jog;
-    final stride = math.sin(gait);
+    final active = 1 - carried;
+    final stride = math.sin(gait) * active;
     final flight = ((cycle - .68) / .32).clamp(0.0, 1.0);
     final hop = math.sin(flight * math.pi) * boundWeight;
-    final compression = math.max(0.0, math.cos(gait)) * boundWeight;
+    final compression = math.max(0.0, math.cos(gait)) * boundWeight * active;
     final runOut = Curves.easeIn.transform((exit / .55).clamp(0.0, 1.0));
-    // Back against the inner rim, paws facing inward while struggling.
-    // After the full revolution, roll upright and scramble back into the run.
+    // Keep the belly facing the track while the wheel carries the rat.
+    // After stopping at the bottom, regain footing and resume running.
     final tuck = carried;
     final landing = math.sin(release * math.pi);
     final runningX = 1.5 * math.sin(gait) + 83 * runOut;
+    // Keep the body closer to the planted paws for slightly shorter legs.
     final runningY =
-        73 -
+        76 -
         hop * 6 -
         math.sin(gait * 2) * jog * (1 - walk * .8) * .8 -
         9 * runOut;
     final bodyX =
-        runningX * (1 - carried) - math.sin(orbitAngle) * 81 * carried;
+        runningX * (1 - carried) -
+        (dropping && drop >= 1 ? math.sin(carryUp) : math.sin(ratAngle)) *
+            77 *
+            carried;
     final bodyY =
         runningY * (1 - carried) +
-        math.cos(orbitAngle) * 81 * carried +
+        (dropping
+                ? (drop >= 1 ? math.cos(carryUp) * 78 : -77 + 155 * fallEase)
+                : math.cos(ratAngle) * 77) *
+            carried +
         landing * 3;
     final pitch =
         math.sin(gait) * (.065 * boundWeight + .012 * jog) * (1 - carried) +
-        orbitAngle +
-        math.pi * carried +
+        (dropping
+            ? dropAngle + (math.pi + .12) * fallEase + carryUp
+            : orbitAngle) +
         math.sin(release * math.pi * 4) * math.sin(release * math.pi) * .22;
-    final sx = 1.15 * (1 + compression * .035);
-    final sy = 1.15 * (1 - compression * .06 - landing * .08);
+    final breath = math.sin(gait * (1.5 - level)) * (1 - level) * active;
+    final sx = 1.15 * (1 + level * .12 + compression * .035);
+    final sy =
+        1.15 *
+        (1 + level * .08 + breath * .025 - compression * .06 - landing * .08);
+    canvas.save();
+    // The rat remains behind the inner edge of the track during a fall.
+    if (!happy) {
+      canvas.clipPath(
+        Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: 96)),
+      );
+    }
+    if (striking) {
+      final lash = (strikeTime / .25).clamp(0.0, 1.0);
+      final fade = ((.5 - strikeTime) / .2).clamp(0.0, 1.0);
+      final handle = Paint()
+        ..color = const Color(0xFF6D482C).withValues(alpha: fade)
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 5;
+      canvas.drawLine(const Offset(-86, -77), const Offset(-70, -48), handle);
+      canvas.drawLine(
+        const Offset(-85, -76),
+        const Offset(-79, -65),
+        Paint()
+          ..color = const Color(0xFF302B29).withValues(alpha: fade)
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 6,
+      );
+      final whip = Path()
+        ..moveTo(-70, -48)
+        ..cubicTo(-95 + lash * 42, -12, 26 - lash * 32, 8, -8, 24 + lash * 46);
+      canvas.drawPath(
+        whip,
+        Paint()
+          ..color = const Color(0xFF795548).withValues(alpha: fade)
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 1.8,
+      );
+      if (scream) {
+        final impact = Paint()
+          ..color = const Color(0xFFE89B44).withValues(alpha: fade)
+          ..strokeWidth = 1.6;
+        for (var i = 0; i < 5; i++) {
+          final angle = -math.pi + i * math.pi / 4;
+          final direction = Offset(math.cos(angle), math.sin(angle));
+          canvas.drawLine(
+            const Offset(-8, 68) + direction * 5,
+            const Offset(-8, 68) + direction * 10,
+            impact,
+          );
+        }
+      }
+    }
     canvas.translate(bodyX, bodyY);
-    canvas.rotate(pitch);
+    canvas.rotate(pitch + (scream ? math.sin(strikeTime * 65) * .045 : 0));
     canvas.scale(sx, sy);
 
     Offset relativeToBody(Offset point) {
@@ -395,23 +523,23 @@ class _RatRacePainter extends CustomPainter {
         }
         final plantedPaw =
             relativeToBody(pawWorld) + Offset(far ? -2 : 1, far ? -1 : 0);
-        final struggle = math.sin(gait * 2 + (front ? 0 : math.pi));
+        final struggle = 0.0;
         final paw = Offset.lerp(
           plantedPaw,
-          Offset((front ? 13 : -12) + struggle * 4, 12 + struggle * 6),
+          Offset((front ? 11 : -11) + struggle * 4, 7 + struggle * 6),
           tuck,
         )!;
         final hip = Offset(front ? 12 : -13, 6);
         final knee = Offset(
           front ? hip.dx - 4 : hip.dx + 7,
-          (hip.dy + paw.dy) * .5 - (phase > stance ? 4 : 0),
+          (hip.dy + paw.dy) * .5 - (phase > stance ? 4 * active : 0),
         );
         final wrist = paw + const Offset(-1, -2);
         _limb(canvas, hip, knee, wrist, hind: !front, opacity: far ? .55 : 1);
         _paw(
           canvas,
           paw,
-          angle: phase <= stance ? -.08 : -.45,
+          angle: (-.08 + (phase <= stance ? 0 : -.37) * active),
           gripping: phase <= stance,
           opacity: far ? .55 : 1,
         );
@@ -425,27 +553,91 @@ class _RatRacePainter extends CustomPainter {
       ..cubicTo(-29, -3, -31, 13 + stride * 3, -42, 9);
     canvas.drawPath(tail, feet..style = PaintingStyle.stroke);
     final fur = Paint()
-      ..shader = const RadialGradient(
+      ..shader = RadialGradient(
         center: Alignment(-.25, -.5),
         radius: 1.2,
-        colors: [Colors.white, Color(0xFFF4F3F0), Color(0xFFCACDD2)],
+        colors: [
+          Color.lerp(const Color(0xFFD8CCB5), Colors.white, level)!,
+          Color.lerp(const Color(0xFFBBAF97), const Color(0xFFF4F3F0), level)!,
+          const Color(0xFFCACDD2),
+        ],
       ).createShader(const Rect.fromLTWH(-23, -14, 54, 30));
     final furOutline = Paint()
       ..color = const Color(0xFF8B929B)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     final head = Path()
-      ..moveTo(8, -10)
-      ..quadraticBezierTo(23, -10, 30, 1)
-      ..quadraticBezierTo(20, 11, 8, 9)
+      ..moveTo(7, -9)
+      ..cubicTo(13, -13, 20, -9, 24, -4)
+      ..quadraticBezierTo(27, -2, 31, 0)
+      ..quadraticBezierTo(32, 3, 27, 4)
+      ..cubicTo(23, 9, 15, 11, 8, 7)
       ..close();
-    final silhouette = Path.combine(
-      PathOperation.union,
-      Path()..addOval(const Rect.fromLTWH(-21, -12, 37, 24)),
-      head,
-    );
+    final silhouette = Path()..addOval(const Rect.fromLTWH(-21, -12, 37, 24));
     canvas.drawPath(silhouette, fur);
     canvas.drawPath(silhouette, furOutline);
+    if (pain > 0) {
+      canvas.drawPath(
+        silhouette,
+        Paint()..color = const Color(0xFFE97873).withValues(alpha: pain * .18),
+      );
+    }
+    // Dirt fades as health improves; a fuller build and muscle contours emerge.
+    canvas.save();
+    canvas.clipPath(silhouette);
+    final dirt = Paint()
+      ..color = const Color(0xFF75634D).withValues(alpha: (1 - level) * .45);
+    for (var i = 0; i < 9; i++) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(-17 + i * 4.5, (i % 3 - 1) * 5.0),
+          width: 3,
+          height: 2,
+        ),
+        dirt,
+      );
+    }
+    canvas.restore();
+    final flex = math.sin(gait) * (1 - carried);
+    final muscle = Paint()
+      ..color = const Color(0xFF9299A2).withValues(alpha: level * .75)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    canvas.drawArc(
+      Rect.fromLTWH(-17 - flex, -6 + flex, 14 + flex * 2, 14 - flex),
+      -.9,
+      2.1,
+      false,
+      muscle,
+    );
+    canvas.drawArc(
+      Rect.fromLTWH(1 + flex, -5 - flex, 10 - flex, 12 + flex),
+      -1.1,
+      2,
+      false,
+      muscle,
+    );
+    final sweat = Paint()
+      ..color = const Color(0xFF65B9DE)
+          .withValues(alpha: (1 - level) * .85 * active);
+    for (var i = 0; i < 3; i++) {
+      final drip = (time * 4 + i / 3) % 1;
+      final x = 7.0 - i * 11;
+      final y = -17 + drip * 20;
+      final droplet = Path()
+        ..moveTo(x, y - 2.5)
+        ..cubicTo(x - .5, y - 1, x - 1.7, y + .8, x - .8, y + 1.7)
+        ..quadraticBezierTo(x + 1, y + 2.5, x + 1.1, y + .6)
+        ..quadraticBezierTo(x + 1, y - .5, x, y - 2.5);
+      canvas.drawPath(droplet, sweat);
+      canvas.drawLine(
+        Offset(x - .4, y + .2),
+        Offset(x - .3, y + 1),
+        Paint()
+          ..color = Colors.white.withValues(alpha: (1 - level) * active * .6)
+          ..strokeWidth = .4,
+      );
+    }
     // Shoulder, haunch and fine coat strokes give the white body volume.
     final detail = Paint()
       ..color = const Color(0xFFB5BAC1)
@@ -469,35 +661,190 @@ class _RatRacePainter extends CustomPainter {
       final x = -15.0 + i * 3.5;
       canvas.drawLine(Offset(x, -7), Offset(x + 2, -9), detail);
     }
-    canvas.drawCircle(const Offset(10, -9), 7, fur);
-    canvas.drawCircle(const Offset(10, -9), 7, furOutline);
-    canvas.drawCircle(
-      const Offset(10, -9),
-      4,
-      Paint()..color = const Color(0xFFF2CED3),
+    final attention = level * active;
+    final wakeLook = math.sin(waking * math.pi * 2) * .9;
+    final look = scanning ? wakeLook : math.sin(time * math.pi * 2) * attention;
+    canvas.save();
+    canvas.translate(8, 0);
+    canvas.rotate(look * .22);
+    // A slight change in muzzle width suggests looking toward and away from us.
+    canvas.scale(1 - math.max(0.0, -look) * .22, 1);
+    canvas.translate(-8, 0);
+    canvas.drawPath(head, fur);
+    canvas.drawPath(head, furOutline);
+    // Thin cupped pinnae: asymmetric rims, a narrow root and folded cartilage.
+    void ear(double x, double y, double tilt, double opacity) {
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(tilt);
+      final outer = Path()
+        ..moveTo(-2, 4)
+        ..cubicTo(-6, 1, -7, -7, -3, -10)
+        ..cubicTo(1, -13, 6, -9, 5, -4)
+        ..quadraticBezierTo(5, 1, 1, 4)
+        ..close();
+      canvas.drawPath(
+        outer,
+        Paint()
+          ..shader = LinearGradient(
+            colors: [
+              const Color(0xFFF9E6E2).withValues(alpha: opacity),
+              const Color(0xFFC796A0).withValues(alpha: opacity),
+            ],
+          ).createShader(const Rect.fromLTWH(-6, -11, 12, 16)),
+      );
+      canvas.drawPath(
+        outer,
+        Paint()
+          ..color = const Color(0xFF9B858C).withValues(alpha: opacity)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = .7,
+      );
+      final fold = Path()
+        ..moveTo(-1, 2)
+        ..cubicTo(-4, -2, -4, -7, -1, -8)
+        ..cubicTo(3, -9, 3, -3, 1, -1)
+        ..quadraticBezierTo(-1, -3, -1, 2);
+      canvas.drawPath(
+        fold,
+        Paint()
+          ..color = const Color(0xFFB77D8A).withValues(alpha: opacity * .7)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = .8,
+      );
+      canvas.drawLine(
+        const Offset(-3, -7),
+        const Offset(-2, -4),
+        Paint()
+          ..color = Colors.white.withValues(alpha: opacity * .7)
+          ..strokeWidth = .7,
+      );
+      canvas.restore();
+    }
+
+    ear(14, -9, .18 + flex * .04, .65);
+    ear(9, -8, -.3 + flex * .09 + breath * .025, 1);
+    // Cheek and tapered muzzle keep the face distinct from the shoulder.
+    canvas.drawPath(
+      Path()
+        ..moveTo(16, 1)
+        ..quadraticBezierTo(19, 8, 25, 5),
+      detail,
+    );
+    canvas.drawOval(
+      const Rect.fromLTWH(23, 0, 7, 5),
+      Paint()..color = const Color(0xFFF7EDE7),
+    );
+    final blinkPhase = (time * (1 + level)) % 1;
+    final closed = riding && elapsed < wakeAt + .5 && !scream;
+    final blink = blinkPhase > .91 && blinkPhase < .97;
+    if (closed || blink) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(19, -3)
+          ..quadraticBezierTo(21, -1.5, 23, -3),
+        Paint()
+          ..color = const Color(0xFF52505A)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = .8,
+      );
+    } else {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(21 + look * .7, -3),
+          width: 3,
+          height: 2.4 + level * 1.6,
+        ),
+        Paint()..color = const Color(0xFF30343B),
+      );
+      canvas.drawCircle(
+        Offset(21.5 + look * .7, -3.5),
+        .6,
+        Paint()..color = Colors.white,
+      );
+    }
+    // A raised brow and pause in the gaze give the alert rat a thoughtful look.
+    canvas.drawPath(
+      Path()
+        ..moveTo(18.5, -6 - attention)
+        ..quadraticBezierTo(21, -7.5 - look, 23, -6.5),
+      Paint()
+        ..color = const Color(0xFF9299A2)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .6,
+    );
+    final nose = Path()
+      ..moveTo(28, -.8)
+      ..quadraticBezierTo(33, -1, 32, 1.5)
+      ..quadraticBezierTo(30, 4, 28.5, 2)
+      ..close();
+    canvas.drawPath(nose, Paint()..color = const Color(0xFFC38493));
+    canvas.drawOval(
+      const Rect.fromLTWH(29, -.4, 1.8, .8),
+      Paint()..color = const Color(0xFFFFDCE0),
     );
     canvas.drawCircle(
-      const Offset(21, -3),
-      2,
-      Paint()..color = const Color(0xFF30343B),
-    );
-    canvas.drawCircle(
-      const Offset(21.5, -3.5),
-      .65,
-      Paint()..color = Colors.white,
-    );
-    canvas.drawCircle(
-      const Offset(29, 1),
-      2.5,
-      Paint()..color = const Color(0xFFD695A1),
+      const Offset(31, 1.3),
+      .45,
+      Paint()..color = const Color(0xFF76515E),
     );
     final whiskers = Paint()
       ..color = colors.onSurfaceVariant
       ..strokeWidth = 1;
+    canvas.drawLine(const Offset(29, 3), const Offset(27, 5), whiskers);
     canvas.drawLine(const Offset(25, 2), const Offset(34, -4), whiskers);
     canvas.drawLine(const Offset(25, 3), const Offset(35, 6), whiskers);
     canvas.drawLine(const Offset(24, 2), const Offset(36, 1), whiskers);
-    canvas.drawArc(const Rect.fromLTWH(21, 2, 7, 5), .2, 1.8, false, whiskers);
+    if (scream) {
+      canvas.drawOval(
+        const Rect.fromLTWH(24, 3, 5, 7),
+        Paint()..color = const Color(0xFF714853),
+      );
+      canvas.drawOval(
+        const Rect.fromLTWH(25, 7, 3, 2),
+        Paint()..color = const Color(0xFFE5A3AA),
+      );
+      final cry = Paint()
+        ..color = colors.onSurfaceVariant.withValues(alpha: .8)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .9;
+      canvas.drawArc(const Rect.fromLTWH(31, 1, 5, 9), -.8, 1.6, false, cry);
+      canvas.drawArc(const Rect.fromLTWH(33, -1, 9, 13), -.8, 1.6, false, cry);
+    }
+    // Panting and an open mouth ease into a relaxed smile as progress rises.
+    if (level < .8 && !riding) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: const Offset(26, 6),
+          width: 3,
+          height: 2 + (breath + 1) * (1 - level) * 2,
+        ),
+        Paint()..color = const Color(0xFF78676B).withValues(alpha: 1 - level),
+      );
+      final exhale = (time * 4) % 1;
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(34 + exhale * 9, 7 - exhale * 3),
+          width: 3 + exhale * 5,
+          height: 2 + exhale * 3,
+        ),
+        Paint()
+          ..color = colors.onSurfaceVariant.withValues(
+            alpha: (1 - level) * (1 - exhale) * .2,
+          ),
+      );
+    }
+    if (!scream) {
+      canvas.drawArc(
+        const Rect.fromLTWH(21, 2, 7, 5),
+        .2,
+        1.8,
+        false,
+        whiskers,
+      );
+    }
+    canvas.restore();
+    canvas.restore();
     canvas.restore();
   }
 
