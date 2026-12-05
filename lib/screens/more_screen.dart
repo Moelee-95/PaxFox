@@ -29,8 +29,8 @@ enum MoreDestination {
     Colors.purple,
   ),
   csv(
-    'Import & export CSV',
-    'Bring in transactions or export your records',
+    'Backup & restore',
+    'Full app backups, invoice pictures and CSV tools',
     Icons.import_export,
     Colors.cyan,
   ),

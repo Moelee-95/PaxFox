@@ -332,7 +332,7 @@ class _CsvScreenState extends State<CsvScreen> {
     final rows = data?.rows ?? <CsvTransactionRow>[];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Import & export CSV'),
+        title: const Text('CSV transactions'),
         actions: const [
           InfoButton(
             title: 'CSV import and export',

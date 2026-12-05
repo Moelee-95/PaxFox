@@ -111,6 +111,29 @@ void main() {
     await reminders.settled;
   }
 
+  test('restore drains scheduling, clears old actions and rebuilds reused reminder IDs', () async {
+    final today = dateOnly(DateTime.now());
+    await add(DateTime(today.year, today.month, today.day + 1));
+    reminders.occurrenceToOpen.value = 123;
+    reminders.debtAction = 'keep';
+    calls.clear();
+    await reminders.duringRestore(() async {
+      reminders.sync();
+      expect(calls, isEmpty);
+      expect(reminders.occurrenceToOpen.value, isNull);
+      await store.replaceFromBackup(() async {
+        await store.db.update('recurring_rules', {
+          'description': 'Restored payment',
+        });
+      });
+    });
+    await reminders.settled;
+    expect(calls.where((c) => c.method == 'cancelAll'), hasLength(1));
+    expect(calls.where((c) => c.method == 'zonedSchedule'), hasLength(60));
+    expect(reminders.debtAction, isNull);
+    expect(store.recurringRules.single.description, 'Restored payment');
+  });
+
   test('manual reminders use local time and bounded separate IDs with explicit confirm actions', () async {
     final today = dateOnly(DateTime.now());
     final tomorrow = DateTime(today.year, today.month, today.day + 1);

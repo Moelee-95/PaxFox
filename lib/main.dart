@@ -81,7 +81,11 @@ class _MyAppState extends State<MyApp> {
             ? const Scaffold(body: Center(child: CircularProgressIndicator()))
             : ListenableBuilder(
                 listenable: store,
-                child: MainScreen(store: store),
+                child: ValueListenableBuilder<int>(
+                  valueListenable: store.restoreRevision,
+                  builder: (_, revision, _) =>
+                      MainScreen(key: ValueKey(revision), store: store),
+                ),
                 builder: (context, child) =>
                     store.setupCompleted ? child! : SetupScreen(store: store),
               ),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/presentation/busy_label.dart';
 
 import 'invoice_image_preview.dart';
+import 'invoice_document.dart';
 
 class InvoiceSourceDetails extends StatefulWidget {
   const InvoiceSourceDetails({
@@ -55,6 +56,9 @@ class _InvoiceSourceDetailsState extends State<InvoiceSourceDetails> {
       }
       final data = snapshot.data;
       if (data == null) return const SizedBox.shrink();
+      final documents = data.paths
+          .map(InvoiceDocument.stored)
+          .toList(growable: false);
       return ExpansionTile(
         title: Text(widget.title),
         children: [
@@ -65,8 +69,13 @@ class _InvoiceSourceDetailsState extends State<InvoiceSourceDetails> {
                 'No document attached. Invoice details and transactions are still available.',
               ),
             ),
-          for (final path in data.paths)
-            InvoiceImagePreview.stored(path: path, height: 220),
+          for (var i = 0; i < data.paths.length; i++)
+            InvoiceImagePreview.stored(
+              path: data.paths[i],
+              height: 220,
+              documents: documents,
+              initialIndex: i,
+            ),
           if (data.raw.trim().isNotEmpty)
             ExpansionTile(
               title: const Text('Original extracted data'),

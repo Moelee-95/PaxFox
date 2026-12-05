@@ -13,6 +13,7 @@ import '../../core/presentation/confirmation_dialog.dart';
 import '../../core/presentation/info_button.dart';
 import 'invoice.dart';
 import 'invoice_image_preview.dart';
+import 'invoice_document.dart';
 import 'invoice_images.dart';
 
 class InvoiceReviewScreen extends StatefulWidget {
@@ -202,6 +203,10 @@ class _InvoiceReviewScreenState extends State<InvoiceReviewScreen> {
   Widget build(BuildContext context) {
     final sum = items.fold<int>(0, (sum, item) => sum + (item.total ?? 0));
     final names = widget.store.categoriesFor(type).map((c) => c.name).toList();
+    final documents = [
+      for (final file in widget.images) InvoiceDocument.local(file),
+      for (final path in widget.storedPaths) InvoiceDocument.stored(path),
+    ];
     return PopScope(
       canPop: !busy,
       child: Scaffold(
@@ -275,9 +280,18 @@ class _InvoiceReviewScreenState extends State<InvoiceReviewScreen> {
               24 + MediaQuery.paddingOf(context).bottom,
             ),
             children: [
-              for (final file in widget.images) InvoiceImagePreview(file: file),
-              for (final path in widget.storedPaths)
-                InvoiceImagePreview.stored(path: path),
+              for (var i = 0; i < widget.images.length; i++)
+                InvoiceImagePreview(
+                  file: widget.images[i],
+                  initialIndex: i,
+                  documents: documents,
+                ),
+              for (var i = 0; i < widget.storedPaths.length; i++)
+                InvoiceImagePreview.stored(
+                  path: widget.storedPaths[i],
+                  initialIndex: widget.images.length + i,
+                  documents: documents,
+                ),
               if (widget.draft.currency?.trim().toUpperCase() != currency.code)
                 Text(
                   'Detected currency: ${widget.draft.currency ?? 'unknown'}. Only ${currency.code} invoices can be saved. Do not relabel a foreign-currency amount.',

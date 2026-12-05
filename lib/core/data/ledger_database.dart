@@ -9,6 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../domain/category.dart';
 
 class LedgerDatabase {
+  static const schemaVersion = 18;
   static Future<Database> open({String? path, DatabaseFactory? factory}) async {
     if (factory == null && (Platform.isWindows || Platform.isLinux)) {
       sqfliteFfiInit();
@@ -20,7 +21,7 @@ class LedgerDatabase {
     final db = await (factory ?? databaseFactorySqflitePlugin).openDatabase(
       location,
       options: OpenDatabaseOptions(
-        version: 18,
+        version: schemaVersion,
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) {
             await db.execute(

@@ -21,7 +21,7 @@ import '../features/receipts/invoice_review_screen.dart';
 import '../features/receipts/invoice_scan_screen.dart';
 import 'accounts_screen.dart';
 import 'categories_screen.dart';
-import 'csv_screen.dart';
+import 'backup_restore_screen.dart';
 import 'cashflow_screen.dart';
 import 'home_screen.dart';
 import 'more_screen.dart';
@@ -309,7 +309,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   Future<void> _checkRecurring() async {
     final today = dateOnly(DateTime.now());
-    if (_checkingRecurring ||
+    if (widget.store.restoringBackup ||
+        widget.store.snapshotNeedsRefresh ||
+        _checkingRecurring ||
         !widget.store.recurringRules.any(
           (rule) => rule.active && !rule.nextDate.isAfter(today),
         )) {
@@ -498,7 +500,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       MoreDestination.categories => CategoriesScreen(store: widget.store),
       MoreDestination.accounts => AccountsScreen(store: widget.store),
       MoreDestination.settings => SettingsScreen(store: widget.store),
-      MoreDestination.csv => CsvScreen(store: widget.store),
+      MoreDestination.csv => BackupRestoreScreen(store: widget.store),
       MoreDestination.recurring => RecurringScreen(store: widget.store),
       _ => throw StateError('Unsupported menu destination: $destination'),
     };

@@ -1,5 +1,7 @@
 # Data rules and workflows
 
+Invoice attachment viewing is read-only. The full-screen viewer resolves existing receipt paths, bounds decoding to 4 MP/4,096px and renders one PDF page at a time through the Android/iOS `paxfox/invoice_documents` channel. Rotation and zoom never modify stored documents. Save stages a private temporary copy and exports the original through `paxfox/backup_files` (`saveDocument`), then cleans up the copy. Transactions, stored paths and backup contents remain unchanged.
+
 Snapshot: 2026-11-07 / base `eb4d9cf` with local updates. Read this for behavior/storage changes; [APP_MAP.md](APP_MAP.md) locates files/tests. These contracts describe implementation, not the larger original specification.
 
 ## State and persistence
@@ -24,7 +26,7 @@ Monthly snapshots index category expenses/refunds in original order and cache ca
 
 Category name/kind lookup uses a snapshot map (`categoryFor`); icon/color access shares it. `saveCategory` skips transaction/recurring/receipt label rewrites when the trimmed name is unchanged, so appearance-only edits leave ledger update timestamps untouched. Actual renames still cascade atomically. Search caches are scoped to the complete snapshot and are discarded on refresh; lazy text normalization moves its cost to the first nonempty text query. No database pagination or financial rule changed in this optimization pass.
 
-SQLite file: `moneva.sqlite` under `getApplicationSupportDirectory()`. Native sqflite on Android/iOS; SQLite FFI selected for Windows/Linux. Private receipt files use relative `receipts/...jpg` paths beneath the same support directory. Prepared scan copies use an app-owned temporary directory. This layout is not a portable backup format.
+SQLite file: `moneva.sqlite` under `getApplicationSupportDirectory()`. Native sqflite on Android/iOS; SQLite FFI selected for Windows/Linux. Private receipt files use relative `receipts/...jpg` paths beneath the same support directory. Prepared scan copies use an app-owned temporary directory. Full ZIP backups package these saved rows and referenced files into a portable versioned format (see below).
 
 ### Schema 18
 
@@ -79,6 +81,20 @@ Posted `transactions.amount/currency` never change when an account rate changes.
 Transfers store the user-entered native deduction and receipt independently. The frozen snapshot records both original currencies/amounts and configured valuation rates; history derives the actual received-per-deducted-unit rate from that pair (shown to nine decimal places). Transfers remain excluded from income/spending. Editing a description/category/date retains the original reporting value, native effects and saved rate; changing money/account uses a newly calculated conversion. Recurring rule currency may be app or selected-account currency; failed occurrences retain their own copied input amount/currency and retry at the current account rate. Posted occurrences are never automatically rewritten/reposted.
 
 FX CSV exports retain the existing reporting columns and add `Account currency`, `Account amount`, `Destination currency`, `Destination amount`, `FX details`. Native amounts are human-readable ungrouped decimals; FX details are original snapshot JSON. Import requires matching account native currencies and retains historical reporting/native values even if current configured rates differ. Ordinary nine-column and legacy five-column files remain supported. FX export requires assigned-account metadata; CSV still is not a complete backup.
+
+## Full app backup and restore
+
+More > **Backup & restore** separates **Full app backup** from **CSV transactions**. CSV filters, transaction assignment, duplicate skipping and imports/exports remain unchanged. CSV is not a full backup.
+
+`AppBackup` exports every application table/column, including settings, dormant settings, profile, scanner keys, account policies, exact money/FX snapshots, categories/icons/colors, debts/payment links/fees, recurring rules/occurrences/reminder IDs, invoice drafts/raw responses/item links and SQLite AUTOINCREMENT sequence values. Android's system-owned `android_metadata` is excluded. It copies every distinct referenced picture/PDF from both `receipts` and `scanned_invoices`; a missing document fails the export rather than silently creating an incomplete backup. Unsaved scan sessions, caches, OS notification permissions and bundled assets are excluded.
+
+Format v1 is a ZIP containing `manifest.json`, `data.ndjson` and `documents/<number>.<extension>`. Manifest fields identify PaxFox, format/schema versions, creation time, exact table columns, source-to-archive document mappings and size/SHA-256 of every payload file. Database values retain integer precision and BLOB encoding. Database capture and document copies share a source SQLite transaction. Rowid keyset paging avoids OFFSET growth; invoice source JSON is paged one row at a time. ZIP compression/extraction/checksums run in workers with file streams. Limits: 2 GiB total expanded data, 512 MiB database payload, 100,000 ZIP entries and 16 MiB manifest. No schema SQL from the ZIP is executed. Format v1 currently requires matching schema 18; mismatched versions are rejected without touching current data. Future schema changes must explicitly extend the archive migration contract.
+
+Restore verifies the archive paths, duplicate entries, file list, sizes, hashes, document mappings, table/column structure and foreign keys, rejects symbolic links/encrypted entries, and reads all domain models in an isolated trusted-schema database. A summary asks the user to confirm replacement; cancellation leaves current data/files untouched. Document references are normalized across slash conventions and remapped into a new unique private receipts directory, preserving shared document references. Documents are copied before the live write. A single SQLite transaction defers foreign-key checks, temporarily removes installed triggers, clears/copies exact rows and sequences, checks links and recreates the installed triggers. This prevents settlement triggers from applying principal changes twice. A failed write rolls back rows and triggers and removes new document copies; old files stay intact. Superseded referenced documents are removed best-effort only after commit. Process termination before commit may leave unreferenced files, never references to half-restored data.
+
+`LedgerStore.replaceFromBackup` uses committed-write snapshot recovery and invalidates earlier reads; its restore revision resets retained screen state after success. Phone reminder scheduling/actions pause around restore; old notification IDs/fingerprints/deep-link targets are cleared and schedules rebuild from restored settings/data. Restore itself does not replay financial transactions. Android/iOS export the staged file using native file dialogs and streaming/file URLs, avoiding whole-ZIP bytes in Dart or method-channel memory. Desktop uses a folder picker and copy. Temporary export/import/validation workspaces are removed on completion/cancellation/failure. Back and repeated actions are disabled while a screen operation is pending.
+
+The full archive includes private financial data and any saved manual scanner key. It is not encrypted or authenticated; the info dialog explicitly says to keep the ZIP private. Checksums detect damaged payloads, not malicious authorship.
 
 ## Store API
 

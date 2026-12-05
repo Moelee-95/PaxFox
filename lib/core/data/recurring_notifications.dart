@@ -28,6 +28,7 @@ class RecurringNotifications {
   final occurrenceToOpen = ValueNotifier<int?>(null);
   String? debtAction;
   bool _disposed = false;
+  bool _restoring = false;
   Future<void> _queue = Future.value();
   bool _syncRequested = false;
   bool _syncRunning = false;
@@ -126,7 +127,7 @@ class RecurringNotifications {
   }
 
   Future<void> _respond(NotificationResponse response) async {
-    if (response.payload == null) return;
+    if (_restoring || store.restoringBackup || response.payload == null) return;
     final confirm = response.actionId == 'confirm';
     final toDebt = response.actionId == 'debt';
     if (!confirm &&
@@ -156,6 +157,7 @@ class RecurringNotifications {
         return;
       }
       await store.processRecurring();
+      if (_restoring || store.restoringBackup) return;
       final occurrence = store.recurringOccurrences
           .where(
             (o) =>
@@ -194,8 +196,43 @@ class RecurringNotifications {
     sync();
   }
 
+  /// Drain scheduling before replacement; remove old IDs/fingerprints even
+  /// when a restored rule happens to reuse the same database ID.
+  Future<void> duringRestore(Future<void> Function() restore) async {
+    _restoring = true;
+    occurrenceToOpen.value = null;
+    debtAction = null;
+    var changed = false;
+    try {
+      await _queue;
+      await restore();
+      changed = true;
+    } finally {
+      if (changed) {
+        occurrenceToOpen.value = null;
+        debtAction = null;
+        _scheduledFingerprints.clear();
+        if (supported) {
+          try {
+            await plugin.cancelAll();
+          } catch (_) {
+            message.value = 'Data restored. Phone reminders will refresh when PaxFox next opens.';
+          }
+        }
+      }
+      _restoring = false;
+      sync();
+    }
+  }
+
   void sync() {
-    if (_disposed || !supported) return;
+    if (_disposed ||
+        _restoring ||
+        store.restoringBackup ||
+        store.snapshotNeedsRefresh ||
+        !supported) {
+      return;
+    }
     _syncRequested = true;
     if (_syncRunning) return;
     _syncRunning = true;
@@ -216,6 +253,7 @@ class RecurringNotifications {
   }
 
   Future<void> _sync() async {
+    if (_restoring || store.restoringBackup) return;
     if (!store.notificationsEnabled) {
       await plugin.cancelAll();
       _scheduledFingerprints.clear();

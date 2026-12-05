@@ -183,6 +183,25 @@ class LedgerStore extends ChangeNotifier {
   bool get snapshotNeedsRefresh => _snapshotNeedsRefresh;
   // Separate from snapshot notifications: a spinner must not rebuild pages.
   final refreshing = ValueNotifier(false);
+  final restoreRevision = ValueNotifier(0);
+  bool _restoringBackup = false;
+  bool get restoringBackup => _restoringBackup;
+
+  /// The archive is validated before this boundary. A successful replacement
+  /// uses normal committed-write reload recovery and resets retained screens.
+  Future<void> replaceFromBackup(Future<void> Function() replace) async {
+    if (_restoringBackup) throw StateError('A restore is already running.');
+    _restoringBackup = true;
+    ++_refreshGeneration;
+    try {
+      await replace();
+      await _refreshAfterWrite();
+      restoreRevision.value++;
+    } finally {
+      _restoringBackup = false;
+    }
+  }
+
   int _refreshes = 0;
   int _refreshGeneration = 0;
   bool _disposed = false;
@@ -191,6 +210,7 @@ class LedgerStore extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     refreshing.dispose();
+    restoreRevision.dispose();
     super.dispose();
   }
 

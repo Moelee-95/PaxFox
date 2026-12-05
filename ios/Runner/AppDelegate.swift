@@ -10,6 +10,8 @@ import UniformTypeIdentifiers
     qos: .userInitiated
   )
   private var invoiceImageChannel: FlutterMethodChannel?
+  private var backupFileExporter: BackupFileExporter?
+  private var documentChannel: FlutterMethodChannel?
 
   override func application(
     _ application: UIApplication,
@@ -69,7 +71,121 @@ import UniformTypeIdentifiers
       }
     }
     invoiceImageChannel = channel
+    backupFileExporter = BackupFileExporter(messenger: registrar.messenger())
+    let documents = FlutterMethodChannel(name: "paxfox/invoice_documents", binaryMessenger: registrar.messenger())
+    documents.setMethodCallHandler { call, result in
+      guard call.method == "renderPdf" else { result(FlutterMethodNotImplemented); return }
+      guard let arguments = call.arguments as? [String: Any],
+        let path = arguments["path"] as? String, let page = arguments["page"] as? Int else {
+        result(FlutterError(code: "pdf_render", message: "Cannot read this PDF.", details: nil)); return
+      }
+      queue.async {
+        let response: Any = autoreleasepool {
+          do { return try renderInvoicePdf(path: path, index: page) }
+          catch { return FlutterError(code: "pdf_render", message: "This PDF could not be opened.", details: nil) }
+        }
+        DispatchQueue.main.async { result(response) }
+      }
+    }
+    documentChannel = documents
   }
+}
+
+/// UIDocumentPicker exports the file URL directly, without copying a large ZIP
+/// through Flutter's method channel or materializing the archive as Data.
+private final class BackupFileExporter: NSObject, UIDocumentPickerDelegate {
+  private let channel: FlutterMethodChannel
+  private var pending: FlutterResult?
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "paxfox/backup_files", binaryMessenger: messenger)
+    super.init()
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else { return }
+      guard call.method == "save" || call.method == "saveDocument" else { result(FlutterMethodNotImplemented); return }
+      guard self.pending == nil else {
+        result(FlutterError(code: "backup_busy", message: "A backup save is already open.", details: nil))
+        return
+      }
+      guard let arguments = call.arguments as? [String: Any],
+        let path = arguments["path"] as? String else {
+        result(FlutterError(code: "backup_save", message: "Cannot read the backup file.", details: nil))
+        return
+      }
+      let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+      let roots = [URL(fileURLWithPath: NSTemporaryDirectory())] +
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
+      guard roots.contains(where: { file.path.hasPrefix($0.resolvingSymlinksInPath().path + "/") }),
+        FileManager.default.fileExists(atPath: file.path) else {
+        result(FlutterError(code: "backup_save", message: "Cannot read the backup file.", details: nil))
+        return
+      }
+      var presenter = UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .flatMap { $0.windows }
+        .first { $0.isKeyWindow }?.rootViewController
+      while let presented = presenter?.presentedViewController { presenter = presented }
+      guard let presenter = presenter else {
+        result(FlutterError(code: "backup_save", message: "Cannot open the backup save dialog.", details: nil))
+        return
+      }
+      let picker: UIDocumentPickerViewController
+      if #available(iOS 14.0, *) {
+        picker = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
+      } else {
+        picker = UIDocumentPickerViewController(url: file, in: .exportToService)
+      }
+      picker.delegate = self
+      self.pending = result
+      presenter.present(picker, animated: true)
+    }
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    let result = pending
+    pending = nil
+    result?(!urls.isEmpty)
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    let result = pending
+    pending = nil
+    result?(false)
+  }
+}
+
+private func renderInvoicePdf(path: String, index: Int) throws -> [String: Any] {
+  let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+  let roots = [URL(fileURLWithPath: NSTemporaryDirectory())] +
+    FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask) +
+    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+  guard index >= 0, roots.contains(where: { url.path.hasPrefix($0.resolvingSymlinksInPath().path + "/") }),
+    let size = (try FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber,
+    size.int64Value <= 25 * 1024 * 1024,
+    let document = CGPDFDocument(url as CFURL), !document.isEncrypted,
+    index < document.numberOfPages, let page = document.page(at: index + 1) else {
+    throw InvoiceImagePreparationError.unsupported
+  }
+  let box = page.getBoxRect(.cropBox)
+  guard box.width > 0, box.height > 0 else { throw InvoiceImagePreparationError.unsupported }
+  let rotated = abs(page.rotationAngle) % 180 == 90
+  let pageWidth = rotated ? box.height : box.width
+  let pageHeight = rotated ? box.width : box.height
+  let scale = min(4096 / max(pageWidth, pageHeight), sqrt(4_000_000 / (pageWidth * pageHeight)))
+  let width = max(1, Int(pageWidth * scale)), height = max(1, Int(pageHeight * scale))
+  guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+    bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+    throw InvoiceImagePreparationError.unsupported
+  }
+  context.setFillColor(UIColor.white.cgColor)
+  context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+  context.concatenate(page.getDrawingTransform(.cropBox,
+    rect: CGRect(x: 0, y: 0, width: width, height: height), rotate: 0, preserveAspectRatio: true))
+  context.drawPDFPage(page)
+  guard let image = context.makeImage(), let bytes = UIImage(cgImage: image).pngData() else {
+    throw InvoiceImagePreparationError.unsupported
+  }
+  return ["pages": document.numberOfPages, "bytes": FlutterStandardTypedData(bytes: bytes)]
 }
 
 private enum InvoiceImagePreparationError: Error {
