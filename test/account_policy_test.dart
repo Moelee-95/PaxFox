@@ -178,4 +178,56 @@ void main() {
       expect(accountBalance(cash, store.entries, start), 200);
     },
   );
+
+  test('cash correction from 194.80 to 16.50 survives later writes and reload', () async {
+    final cash = await add('Cash', kind: AccountKind.cash);
+    await store.saveEntry(entry(cash, 19480, type: EntryType.income));
+    Account revised() => Account(
+      id: cash.id,
+      name: cash.name,
+      currency: cash.currency,
+      opening: store.accounts.single.opening,
+      asOf: cash.asOf,
+      kind: cash.kind,
+      includeOnAsOf: cash.includeOnAsOf,
+    );
+    await store.updateAccount(revised(), currentBalance: 1650);
+    expect(store.currentBalances.byAccount[cash.id], 1650);
+    expect(store.entries.single.amount, 19480);
+    await store.refresh();
+    // Saving unchanged account details must also accept the corrected baseline.
+    await store.updateAccount(revised(), currentBalance: 1650);
+    await store.saveEntry(entry(cash, 650, date: dateOnly(DateTime.now())));
+    expect(store.currentBalances.byAccount[cash.id], 1000);
+    await expectLater(
+      store.saveEntry(entry(cash, 1001, date: dateOnly(DateTime.now()))),
+      throwsArgumentError,
+    );
+    // Failed corrections roll back both the account and validation checkpoint.
+    await expectLater(
+      store.updateAccount(revised(), currentBalance: -1),
+      throwsArgumentError,
+    );
+    expect(store.currentBalances.byAccount[cash.id], 1000);
+  });
+
+  test('cash correction still protects future deficits atomically', () async {
+    final cash = await add('Cash', kind: AccountKind.cash);
+    await store.saveEntry(entry(cash, 19480, type: EntryType.income));
+    final tomorrow = dateOnly(DateTime.now()).add(const Duration(days: 1));
+    await store.saveEntry(entry(cash, 2000, date: tomorrow));
+    await expectLater(
+      store.updateAccount(cash, currentBalance: 1650),
+      throwsArgumentError,
+    );
+    expect(store.currentBalances.byAccount[cash.id], 19480);
+    expect(
+      await store.db.query(
+        'settings',
+        where: 'key = ?',
+        whereArgs: ['account_balance_corrected_on_${cash.id}'],
+      ),
+      isEmpty,
+    );
+  });
 }

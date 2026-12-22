@@ -4,6 +4,7 @@ import '../core/presentation/busy_label.dart';
 
 import '../core/data/ledger_store.dart';
 import '../core/domain/ledger.dart';
+import '../core/domain/number_format.dart';
 import '../core/presentation/async_action.dart';
 import '../core/presentation/confirmation_dialog.dart';
 import '../core/presentation/grouped_amount_formatter.dart';
@@ -41,7 +42,7 @@ class _AccountFormState extends State<AccountForm> {
     balance = TextEditingController(
       text: a == null
           ? '0'
-          : accountCurrency.formatGrouped(
+          : formatBalance(
               widget.store.currentBalances.byAccount[a.id] ?? a.opening,
             ),
     );
@@ -64,6 +65,13 @@ class _AccountFormState extends State<AccountForm> {
     final input = balance.text.trim();
     return accountCurrency.parseInput(input.replaceFirst(RegExp(r'^-'), '')) *
         (input.startsWith('-') ? -1 : 1);
+  }
+
+  // Editable balances must retain native precision, including IQD fractions.
+  String formatBalance(int value) {
+    final parts = accountCurrency.format(value).split('.');
+    final whole = groupDigits(parts.first);
+    return value % accountCurrency.scale == 0 ? whole : '$whole.${parts.last}';
   }
 
   Future<void> save() async {
@@ -144,9 +152,7 @@ class _AccountFormState extends State<AccountForm> {
         asOf: asOf,
       );
       final native = conversionAmount!;
-      balance.text = accountCurrency.formatGrouped(
-        old.convertTo(target, native),
-      );
+      balance.text = formatBalance(old.convertTo(target, native));
     } on FormatException {
       /* Complete the rate before converting. */
     }
@@ -193,7 +199,7 @@ class _AccountFormState extends State<AccountForm> {
             ),
           const InfoButton(
             title: 'Account settings',
-            message: 'Balance corrections adjust the starting balance while keeping existing payments and the original starting date. Historical balances also change; corrections creating a negative protected balance are rejected. For new accounts enter the balance before payments recorded on the starting date. Cash cannot go below zero. Banks require overdraft permission to go below zero. Blocked accounts count toward wealth and can receive money but cannot fund spending or outgoing transfers.',
+            message: 'Balance corrections adjust the starting balance while keeping existing payments and the original starting date. Historical balances also change. Cash must stay nonnegative from today onward, including future payments. For new accounts enter the balance before payments recorded on the starting date. Banks require overdraft permission to go below zero. Blocked accounts count toward wealth and can receive money but cannot fund spending or outgoing transfers.',
           ),
         ],
       ),

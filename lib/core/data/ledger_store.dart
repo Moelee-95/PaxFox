@@ -1293,6 +1293,11 @@ class LedgerStore extends ChangeNotifier {
         );
       }
       await txn.delete('accounts', where: 'id = ?', whereArgs: [id]);
+      await txn.delete(
+        'settings',
+        where: 'key = ?',
+        whereArgs: ['account_balance_corrected_on_$id'],
+      );
     });
     await _refreshAfterWrite();
   }
@@ -1406,6 +1411,7 @@ class LedgerStore extends ChangeNotifier {
                   account,
                   accountBalance(old, linked, DateTime.now()),
                 ));
+      var balanceCorrected = false;
       if (desiredBalance != null) {
         final revised = (await txn.query(
           'transactions',
@@ -1425,8 +1431,10 @@ class LedgerStore extends ChangeNotifier {
           available: account.available,
           allowOverdraft: account.allowOverdraft,
         );
-        opening +=
+        final difference =
             desiredBalance - accountBalance(baseline, revised, DateTime.now());
+        opening += difference;
+        balanceCorrected = currentBalance != null && difference != 0;
       }
       if (opening.abs() > 9000000000000000) {
         throw ArgumentError('Account balance exceeds the supported limit.');
@@ -1445,6 +1453,14 @@ class LedgerStore extends ChangeNotifier {
       );
       if (count != 1) {
         throw ArgumentError('Account no longer exists.');
+      }
+      if (balanceCorrected) {
+        // A manual current-balance correction establishes today's baseline.
+        // Its inferred opening can be negative without cash being overdrawn.
+        await txn.insert('settings', {
+          'key': 'account_balance_corrected_on_${account.id}',
+          'value': dayKey(DateTime.now()),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await _checkFunds(txn, [account.id!]);
     });
@@ -1488,13 +1504,32 @@ class LedgerStore extends ChangeNotifier {
           ifAbsent: () => delta,
         );
       }
+      final corrections = await db.query(
+        'settings',
+        columns: ['value'],
+        where: 'key = ?',
+        whereArgs: ['account_balance_corrected_on_$id'],
+      );
+      final correctedOn = corrections.isEmpty
+          ? null
+          : corrections.single['value'] as String;
+      if (correctedOn != null) {
+        for (final day in daily.entries) {
+          if (day.key.compareTo(correctedOn) <= 0) balance += day.value;
+        }
+      }
       if (balance < 0) {
         throw ArgumentError(
-          'Insufficient funds in ${account.name}. Correct its starting balance first.',
+          correctedOn == null
+              ? 'Insufficient funds in ${account.name}. Correct its starting balance first.'
+              : 'Insufficient funds in ${account.name}. This change would make its balance negative.',
         );
       }
-      for (final change in daily.values) {
-        balance += change;
+      for (final day in daily.entries) {
+        if (correctedOn != null && day.key.compareTo(correctedOn) <= 0) {
+          continue;
+        }
+        balance += day.value;
         if (balance < 0) {
           throw ArgumentError(
             'Insufficient funds in ${account.name}. This change would make its balance negative.',

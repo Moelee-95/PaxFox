@@ -60,6 +60,47 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('cash editor corrects 194.80 to 16.50', (tester) async {
+    final cash = (await tester.runAsync(() async {
+      await store.addAccount(
+        Account(
+          name: 'Cash',
+          currency: Currency.eur,
+          opening: 0,
+          asOf: DateTime(2020),
+          kind: AccountKind.cash,
+        ),
+      );
+      final cash = store.accounts.singleWhere(
+        (a) => a.kind == AccountKind.cash,
+      );
+      await store.saveEntry(
+        LedgerEntry(
+          type: EntryType.income,
+          amount: 19480,
+          currency: Currency.eur,
+          date: DateTime(2021),
+          description: 'Income',
+          category: 'Other',
+          accountId: cash.id,
+        ),
+      );
+      return cash;
+    }))!;
+    await mount(tester, AccountForm(store: store, account: cash));
+    await tester.enterText(find.byType(TextFormField).at(1), '16.5');
+    await tester.ensureVisible(find.text('Save account'));
+    await tester.tap(find.text('Save account'));
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+    expect(store.currentBalances.byAccount[cash.id], 1650);
+    expect(store.entries.single.amount, 19480);
+    expect(find.textContaining('Insufficient funds'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'account currency and grouped rate show converted balance and save native units',
     (tester) async {
