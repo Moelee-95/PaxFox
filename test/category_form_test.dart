@@ -1,3 +1,7 @@
+import 'helpers/legacy_schema.dart';
+
+import 'package:moneva/core/data/ledger_database.dart';
+
 import 'helpers/preview_fonts.dart';
 import 'helpers/sheet_helpers.dart';
 
@@ -106,6 +110,179 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'category bulk selection supports select-all, cancel, tabs and deletion',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(home: CategoriesScreen(store: store)),
+      );
+      await tester.pumpAndSettle();
+      final categories = store.categories
+          .where((c) => c.kind == CategoryKind.expense && !c.isSystemDebt)
+          .toList();
+      final first = categories.first;
+      final second = categories[1];
+      Future<void> select(
+        LedgerCategory category, {
+        bool longPress = false,
+      }) async {
+        final target = find.byKey(ValueKey('category-card-${category.id}'));
+        await tester.scrollUntilVisible(
+          target,
+          150,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const PageStorageKey(CategoryKind.expense)),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        if (longPress) {
+          await tester.longPress(target);
+        } else {
+          await tester.tap(target);
+        }
+        await tester.pumpAndSettle();
+      }
+
+      await select(first, longPress: true);
+      await tester.tap(find.byTooltip('Select all categories'));
+      await tester.pumpAndSettle();
+      expect(find.text('${categories.length} selected'), findsOneWidget);
+      await tester.tap(find.byTooltip('Cancel selection'));
+      await tester.pumpAndSettle();
+      await select(first, longPress: true);
+      await tester.tap(find.text('Income').first);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Delete selected categories'), findsNothing);
+      await tester.tap(find.text('Expenses').first);
+      await tester.pumpAndSettle();
+      await select(first, longPress: true);
+      await select(second);
+      expect(find.text('2 selected'), findsOneWidget);
+      Future<void> confirm() async {
+        await tester.tap(find.byTooltip('Delete selected categories'));
+        await tester.runAsync(
+          () => store.categoriesUsage({first.id, second.id}),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await confirm();
+      expect(find.text('Delete 2 categories?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 selected'), findsOneWidget);
+      await confirm();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete categories'));
+      await tester.runAsync(
+        () => waitForStore(
+          store,
+          () => !store.categories.any((c) => c.id == first.id),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(store.categories.any((c) => c.id == second.id), isFalse);
+      expect(find.text('Categories'), findsOneWidget);
+      await tester.runAsync(store.undoLastAction);
+      await tester.pumpAndSettle();
+      expect(store.categories.any((c) => c.id == first.id), isTrue);
+      expect(store.categories.any((c) => c.id == second.id), isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'deleting a used category requires explicit reassignment and supports cancel',
+    (tester) async {
+      final grocery = store.categories.singleWhere(
+        (c) => c.name == 'Groceries',
+      );
+      await tester.runAsync(
+        () => store.saveEntry(
+          LedgerEntry(
+            type: EntryType.expense,
+            amount: 100,
+            currency: Currency.eur,
+            date: DateTime(2026, 10, 31),
+            description: 'Food',
+            category: grocery.name,
+            accountId: store.accounts.single.id,
+          ),
+        ),
+      );
+      await launch(tester, category: grocery);
+      Future<void> openDelete() async {
+        await tester.tap(find.byTooltip('Delete category'));
+        await tester.runAsync(() => store.categoryUsage(grocery.id));
+        await tester.pumpAndSettle();
+      }
+
+      await openDelete();
+      expect(find.textContaining('used by 1 transaction.'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Delete category'),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(store.entries.single.category, grocery.name);
+      expect(store.categories.any((c) => c.id == grocery.id), isTrue);
+      await openDelete();
+      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.pumpAndSettle();
+      expect(find.text('Salary'), findsNothing);
+      final target = find.text('Other').last;
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
+      await tester.runAsync(
+        () => waitForStore(
+          store,
+          () => !store.categories.any((c) => c.id == grocery.id),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CategoryForm), findsNothing);
+      expect(store.entries.single.category, 'Other');
+      expect(store.entries.single.amount, 100);
+      await launch(
+        tester,
+        category: store.categories.firstWhere((c) => c.isSystemDebt),
+      );
+      expect(find.byTooltip('Delete category'), findsNothing);
+    },
+  );
+
+  testWidgets('unused category confirmation deletes without a replacement', (
+    tester,
+  ) async {
+    final grocery = store.categories.singleWhere((c) => c.name == 'Groceries');
+    await launch(tester, category: grocery);
+    await tester.tap(find.byTooltip('Delete category'));
+    await tester.runAsync(() => store.categoryUsage(grocery.id));
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButtonFormField<int>), findsNothing);
+    expect(
+      find.text('This category is unused and can be deleted.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
+    await tester.runAsync(
+      () => waitForStore(
+        store,
+        () => !store.categories.any((c) => c.id == grocery.id),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(CategoryForm), findsNothing);
+  });
+
   test('category color and new icon persist; omitted color preserves value and rename cascades', () async {
     final grocery = store.categories.singleWhere((c) => c.name == 'Groceries');
     await store.saveEntry(
@@ -180,6 +357,7 @@ void main() {
       ),
     );
     final ids = old.categories.map((c) => c.id).toList();
+    await prepareLegacySchema(old.db);
     await old.db.execute('ALTER TABLE categories DROP COLUMN color');
     await old.db.setVersion(12);
     old.dispose();
@@ -189,7 +367,7 @@ void main() {
       factory: databaseFactoryFfi,
     );
     try {
-      expect(await migrated.db.getVersion(), 18);
+      expect(await migrated.db.getVersion(), LedgerDatabase.schemaVersion);
       expect(migrated.categories.map((c) => c.id).toList(), ids);
       expect(migrated.categories.every((c) => c.color == null), isTrue);
       expect(migrated.entries.single.description, 'Migration test');

@@ -1,3 +1,5 @@
+import 'helpers/legacy_schema.dart';
+import 'package:moneva/core/data/ledger_database.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -486,6 +488,7 @@ void main() {
         asOf: DateTime(2020),
       ).toMap(),
     );
+    await prepareLegacySchema(old.db);
     final timestamp = old.entries.single.createdAt;
     for (final column in [
       'account_amount',
@@ -509,7 +512,7 @@ void main() {
           path: path,
           factory: databaseFactoryFfi,
         );
-        expect(await migrated.db.getVersion(), 18);
+        expect(await migrated.db.getVersion(), LedgerDatabase.schemaVersion);
         expect(migrated.entries.single.amount, 200);
         expect(migrated.entries.single.createdAt, timestamp);
         expect(migrated.accounts.single.id, accountId);

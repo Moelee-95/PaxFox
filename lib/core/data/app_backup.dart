@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'ledger_database.dart';
+import 'undo_history.dart';
 import 'ledger_store.dart';
 
 const _format = 'paxfox-full-backup';
@@ -44,7 +45,7 @@ String _documentPath(String name) {
 Future<List<String>> _tables(DatabaseExecutor db) async => [
   for (final row in await db.rawQuery(
     "SELECT name FROM sqlite_master WHERE type = 'table' "
-    "AND name != 'android_metadata' "
+    "AND name NOT IN ('android_metadata', 'undo_actions') "
     "AND (name NOT LIKE 'sqlite_%' OR name = 'sqlite_sequence') ORDER BY name",
   ))
     row['name'] as String,
@@ -343,7 +344,10 @@ class AppBackup {
     }
   }
 
-  Future<void> restore(PreparedRestore prepared) async {
+  Future<void> restore(
+    PreparedRestore prepared, {
+    LedgerUndoHistory? history,
+  }) async {
     if (prepared._used) throw StateError('This restore has already been used.');
     prepared._used = true;
     final support = await _support();
@@ -384,6 +388,7 @@ class AppBackup {
             await _copyTable(prepared._database, txn, 'sqlite_sequence');
           }
         },
+        history: history,
         beforeDelete: (txn) async {
           for (final table in ['receipts', 'scanned_invoices']) {
             for (final row in await txn.query(
@@ -403,6 +408,10 @@ class AppBackup {
         if (await file.exists()) await file.delete();
       }
       rethrow;
+    }
+    if (history != null) {
+      history.queueImageCleanup(oldDocuments);
+      return;
     }
     for (final old in oldDocuments) {
       try {
@@ -434,7 +443,9 @@ Stream<List<Map<String, Object?>>> _pages(
     if (rows.isEmpty) return;
     after = rows.last['__paxfox_rowid'] as int;
     yield [
-      for (final row in rows) {...row}..remove('__paxfox_rowid'),
+      for (final row in rows)
+        if (table != 'sqlite_sequence' || row['name'] != 'undo_actions')
+          {...row}..remove('__paxfox_rowid'),
     ];
   }
 }
@@ -457,30 +468,54 @@ Future<void> _replace(
   Database db,
   Future<void> Function(Transaction) insert, {
   Future<void> Function(Transaction)? beforeDelete,
-}) => db.transaction((txn) async {
-  await beforeDelete?.call(txn);
-  // Defer FK checks until all exact rows are back. Financial triggers must not
-  // apply settlements a second time; only trusted installed triggers return.
-  await txn.execute('PRAGMA defer_foreign_keys = ON');
-  final triggers = await txn.rawQuery(
-    "SELECT name, sql FROM sqlite_master WHERE type = 'trigger'",
-  );
-  for (final trigger in triggers) {
-    await txn.execute('DROP TRIGGER ${_quoted(trigger['name'] as String)}');
-  }
-  for (final table in await _tables(txn)) {
-    await txn.delete(table);
-  }
-  await insert(txn);
-  if ((await txn.rawQuery('PRAGMA foreign_key_check')).isNotEmpty) {
-    throw const _BackupFormatException(
-      'The backup contains broken data links.',
+  LedgerUndoHistory? history,
+}) {
+  Future<void> replace(Transaction txn) async {
+    await beforeDelete?.call(txn);
+    // The local journal is not replaced; its monotonic IDs must not rewind.
+    final undoSequence = (await txn.query(
+      'sqlite_sequence',
+      where: 'name = ?',
+      whereArgs: ['undo_actions'],
+    )).firstOrNull?['seq'];
+    // Defer FK checks until all exact rows are back. Financial triggers must not
+    // apply settlements a second time; only trusted installed triggers return.
+    await txn.execute('PRAGMA defer_foreign_keys = ON');
+    final triggers = await txn.rawQuery(
+      "SELECT name, sql FROM sqlite_master WHERE type = 'trigger'",
     );
+    for (final trigger in triggers) {
+      await txn.execute('DROP TRIGGER ${_quoted(trigger['name'] as String)}');
+    }
+    for (final table in await _tables(txn)) {
+      await txn.delete(table);
+    }
+    await insert(txn);
+    await txn.delete(
+      'sqlite_sequence',
+      where: 'name = ?',
+      whereArgs: ['undo_actions'],
+    );
+    if (undoSequence != null) {
+      await txn.insert('sqlite_sequence', {
+        'name': 'undo_actions',
+        'seq': undoSequence,
+      });
+    }
+    if ((await txn.rawQuery('PRAGMA foreign_key_check')).isNotEmpty) {
+      throw const _BackupFormatException(
+        'The backup contains broken data links.',
+      );
+    }
+    for (final trigger in triggers) {
+      await txn.execute(trigger['sql'] as String);
+    }
   }
-  for (final trigger in triggers) {
-    await txn.execute(trigger['sql'] as String);
-  }
-});
+
+  return history == null
+      ? db.transaction(replace)
+      : history.record(LedgerUndoHistory.restoreLabel, replace);
+}
 
 Future<String> _digest(File file) async =>
     (await file.openRead().transform(sha256).first).toString();
@@ -595,7 +630,7 @@ Future<Map<String, dynamic>> _unpack(({String path, String output}) job) async {
     ) as Map<String, dynamic>;
     if (manifest['format'] != _format ||
         manifest['version'] != _formatVersion ||
-        manifest['schema'] != LedgerDatabase.schemaVersion) {
+        !{18, LedgerDatabase.schemaVersion}.contains(manifest['schema'])) {
       throw const _BackupFormatException(
         'This backup is incompatible. Use the same app version or update PaxFox.',
       );

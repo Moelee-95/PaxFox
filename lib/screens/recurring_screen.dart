@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/presentation/undo_button.dart';
 import '../core/presentation/information_dialog.dart';
 
 import '../core/presentation/busy_label.dart';
@@ -117,6 +118,7 @@ class _RecurringScreenState extends State<RecurringScreen> {
     appBar: AppBar(
       title: const Text('Recurring payments'),
       actions: [
+        UndoButton(store: widget.store),
         InfoButton(
           title: 'Recurring payments information',
           message: '$_recurringInfo\n\n$_recurringHistoryInfo',
@@ -434,7 +436,7 @@ class _RecurringFormState extends State<RecurringForm> {
           category = value.name;
         }),
       ),
-      actions: const [
+      actions: [
         InfoButton(
           title: 'Recurring schedule information',
           message: _recurringFormInfo,

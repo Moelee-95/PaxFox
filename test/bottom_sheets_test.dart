@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moneva/core/data/ledger_store.dart';
 import 'package:moneva/core/domain/ledger.dart';
+import 'package:moneva/core/domain/transaction_filter.dart';
 import 'package:moneva/core/presentation/app_sheet.dart';
 import 'package:moneva/core/presentation/app_theme.dart';
 import 'package:moneva/core/presentation/category_picker.dart';
@@ -103,6 +104,58 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('filter shares category grid with staged multi-type selection', (
+    tester,
+  ) async {
+    await launch(tester);
+    final context = tester.element(find.byType(EntryEditorSheet));
+    final pending = showTransactionFilterPicker(
+      context,
+      store: store,
+      selected: const TransactionFilter.all(),
+    );
+    await tester.pumpAndSettle();
+    await tester.longPress(find.byKey(const ValueKey('category-type-expense')));
+    await chooseCategory(tester, 'Dining out');
+    await chooseCategory(tester, 'Groceries');
+    await tapCategoryType(tester, 'income');
+    await tester.pumpAndSettle();
+    await chooseCategory(tester, 'Salary');
+    await capture(tester, 'filter-multiple');
+    await tester.tap(find.text('Apply filters'));
+    await tester.pumpAndSettle();
+    final result = (await pending)!;
+    expect(result.types, {EntryType.expense, EntryType.income});
+    expect(result.categories, {
+      (type: EntryType.expense, name: 'Groceries'),
+      (type: EntryType.expense, name: 'Dining out'),
+      (type: EntryType.income, name: 'Salary'),
+    });
+    final cancelled = showTransactionFilterPicker(
+      context,
+      store: store,
+      selected: result,
+    );
+    await tester.pumpAndSettle();
+    await tapCategoryType(tester, 'refund');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Close').last);
+    await tester.pumpAndSettle();
+    expect(await cancelled, isNull);
+    expect(result.types, {EntryType.expense, EntryType.income});
+    final reset = showTransactionFilterPicker(
+      context,
+      store: store,
+      selected: result,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reset'));
+    await tester.tap(find.text('Apply filters'));
+    await tester.pumpAndSettle();
+    expect((await reset)!.isAll, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'combined category sheet cancels type changes and preserves draft input',
     (tester) async {
@@ -126,7 +179,7 @@ void main() {
       await capture(tester, 'category-list-income');
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('category-type-income')));
+      await tapCategoryType(tester, 'income');
       await capture(tester, 'income-categories');
       await tester.tap(find.byTooltip('Close').last);
       await tester.pumpAndSettle();
@@ -135,7 +188,7 @@ void main() {
         EntryType.expense,
       );
       await openCategoryPicker(tester);
-      await tester.tap(find.byKey(const ValueKey('category-type-income')));
+      await tapCategoryType(tester, 'income');
       await chooseCategory(tester, 'Salary');
       expect(
         tester.widget<EntryEditorSheet>(find.byType(EntryEditorSheet)).type,

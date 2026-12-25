@@ -6,6 +6,7 @@ import 'core/data/ledger_store.dart';
 import 'core/data/recurring_notifications.dart';
 import 'core/presentation/app_theme.dart';
 import 'core/presentation/store_status.dart';
+import 'core/presentation/undo_button.dart';
 import 'screens/main_screen.dart';
 import 'screens/setup_screen.dart';
 
@@ -28,6 +29,7 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State<MyApp> {
   late Future<LedgerStore> _store;
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   @override
   void initState() {
     super.initState();
@@ -54,12 +56,17 @@ class _MyAppState extends State<MyApp> {
       final store = snapshot.data;
       return MaterialApp(
         title: 'PaxFox',
+        scaffoldMessengerKey: _messengerKey,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
         builder: store == null
             ? null
-            : (context, child) => StoreStatus(store: store, child: child!),
+            : (context, child) => UndoFeedback(
+                store: store,
+                messengerKey: _messengerKey,
+                child: StoreStatus(store: store, child: child!),
+              ),
         home: snapshot.hasError
             ? Scaffold(
                 body: Center(

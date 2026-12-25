@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/presentation/undo_button.dart';
 import '../core/data/ledger_store.dart';
 import '../core/domain/ledger.dart';
 import '../core/domain/currency_exchange.dart';
@@ -48,7 +49,10 @@ class _CurrencyExchangeScreenState extends State<CurrencyExchangeScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Currency exchange')),
+    appBar: AppBar(
+      actions: [UndoButton(store: store)],
+      title: const Text('Currency exchange'),
+    ),
     floatingActionButton: FloatingActionButton(
       onPressed: () => edit(context),
       tooltip: 'Add exchange rate',

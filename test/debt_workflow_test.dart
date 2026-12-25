@@ -1,3 +1,5 @@
+import 'helpers/legacy_schema.dart';
+import 'package:moneva/core/data/ledger_database.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -70,6 +72,7 @@ void main() {
     await original.saveDebt(
       const Debt(name: 'Existing loan', amount: 5000, currency: Currency.eur),
     );
+    await prepareLegacySchema(original.db);
     for (final trigger in await original.db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'trigger' AND (name LIKE 'debt_%' OR name LIKE 'protect_debt_%')",
     )) {
@@ -87,7 +90,7 @@ void main() {
       factory: databaseFactoryFfi,
     );
     try {
-      expect(await migrated.db.getVersion(), 18);
+      expect(await migrated.db.getVersion(), LedgerDatabase.schemaVersion);
       expect(migrated.debts.single.name, 'Existing loan');
       expect(migrated.debts.single.amount, 5000);
       expect(migrated.debts.single.isReceivable, isFalse);

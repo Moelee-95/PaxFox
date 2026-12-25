@@ -28,12 +28,13 @@ Category name/kind lookup uses a snapshot map (`categoryFor`); icon/color access
 
 SQLite file: `moneva.sqlite` under `getApplicationSupportDirectory()`. Native sqflite on Android/iOS; SQLite FFI selected for Windows/Linux. Private receipt files use relative `receipts/...jpg` paths beneath the same support directory. Prepared scan copies use an app-owned temporary directory. Full ZIP backups package these saved rows and referenced files into a portable versioned format (see below).
 
-### Schema 18
+### Schema 19
 
 This is the logical schema after migrations, not a replacement DDL script. SQL booleans use 0/1; table currency codes use enum names `eur`/`usd`/`gbp`/`iqd`, while invoice JSON uses ISO codes such as `EUR`.
 
 | Table | Fields / relationships |
 | --- | --- |
+| `undo_actions` | Local bounded undo journal; excluded from portable backup tables. |
 | `accounts` | `id`, name, currency, opening, `as_of`, available, kind, `include_on_as_of`, `allow_overdraft`, `base_currency` (reporting currency), `exchange_rate` (decimal text, foreign major units per reporting unit). |
 | `transactions` | `id`, type, positive amount, currency, date, description, category label, `account_id`, `destination_id`, notes, `created_at`, `updated_at`. `account_amount`/`destination_amount` store current native account minor units; `fx_snapshot` JSON stores immutable original input/source/target amounts, currencies and rates. Both account links reference `accounts`. |
 | `debts` | `id`, lender/name, outstanding nonnegative `amount`, currency, `is_receivable` (default 0: money owed by user; 1: money owed to user), UTC `created_at` and `updated_at`, nullable local-wall-clock `deadline` and matching `deadline_acknowledged`. No account FK; not a payment source or transaction. |
@@ -52,6 +53,20 @@ This is the logical schema after migrations, not a replacement DDL script. SQL b
 Indexes cover transaction date/category/source/destination, recurring due lookup, receipt item transactions and invoice batch links. Foreign keys are enabled on open.
 
 Migration sequence: v1 ledger/accounts; v2 settings; v3 categories; v4 account kinds/opening-day inclusion; v5 overdraft; v6 recurrence; v7 icons; v8 recurring income/expense types; v9 legacy receipts; v10 item batches; v11 asset/liability labels. Old banks retain their previously allowed overdraft policy at v5 migration. V11 labels default off. V12 widens account/transaction currency CHECK constraints while retaining keys, adds debts and receipt item dates. V13 adds nullable category color with an opaque ARGB constraint; existing records keep null and all IDs/links are retained. Foreign keys are disabled only while opening/migrating tables, checked during v12 migration, then enabled on open. V14 adds reporting currency/rate to accounts, native effects/original FX snapshots to transactions and input currency to recurring rules/occurrences. Existing accounts retain their native currency as their reporting currency; legacy foreign reporting data stays excluded. The migration does not relabel money or clear data. V15 adds recurring frequency/month/mode/time, the occurrence manual flag and stable reminder IDs. Existing schedules remain automatic monthly rules. V16 adds debt direction, repayment/conversion links and balance/validation triggers, seeds a Debt category in expense and income lists, and protects those categories from deletion/renaming while retaining appearance edits. Existing debts remain liabilities; existing transactions are not retroactively linked. V17 adds exact native-settlement details and linked fee transaction IDs; legacy settlements retain their previous amount behavior. Increment schema and add forward migration for future persisted fields; never reset a populated database.
+
+Category deletion uses `LedgerStore.categoryUsage` for a current usage summary and `deleteCategory(id, replacementId: ...)` for the write. Used categories require an existing, different replacement of the same expense/income kind; built-in Debt categories cannot be deleted. A shared reference helper handles both rename and deletion: expense/refund transactions, matching recurring rules/occurrences, legacy receipt items/drafts and type-matched scanned invoice drafts. Only matching draft JSON is rewritten; unknown fields, raw extraction, attachment links, transaction creation times and monetary values are preserved. Reassignment and deletion commit as one undoable action, with validation repeated inside the transaction. Unused categories need no replacement. No schema migration.
+
+Bulk category deletion uses `categoriesUsage(ids)` and `deleteCategories(ids, replacementId: ...)`; single-category methods delegate to these. The batch validates every ID, same-kind selection, protected Debt categories and a replacement outside the selected set. All reference moves and deletions commit atomically under one undo entry; failures restore the entire batch. Category selection stays in memory and clears on tab change or Back.
+
+## Undo history
+
+Schema 19 adds `undo_actions` (monotonic ID, label, UTC creation time and JSON row deltas). Forward migration preserves existing data. The local journal is excluded from portable backups; schema-18 archives remain compatible because their financial tables are unchanged. Backup replacement itself is one undoable action when invoked from the app.
+
+Every saved store action except initial setup runs through `LedgerUndoHistory.record`. Connection-local TEMP triggers capture the first preimage of touched rows, including FK cascades and debt triggers; only touched tables are queried. The final images and journal entry commit in the same transaction. Failed/no-op actions do not consume history. Recurring edits/status changes include immediate posting in the same action. Keep future public writes inside this boundary.
+
+History is newest-first, capped at 50 actions and 8 MiB of payload (an oversized newest action is retained alone). Undo verifies expected row images, restores exact rows with installed financial triggers suspended transactionally, validates FKs/funds and restores the triggers before commit. Failures roll everything back and retain the action. Notification mappings for removed rules are derived and can be regenerated. Undo reload failures use the usual committed-write recovery; retry never repeats the reversal. AUTOINCREMENT counters do not rewind.
+
+Deleted invoice attachments remain on disk while referenced by current rows or retained history. Expired/undone actions queue unreferenced paths for best-effort cleanup. Unsaved drafts, navigation, first-run setup and external file exports are outside persisted undo. A five-second Undo hint supplements the permanent header history icon; older actions are reached by undoing newer changes first.
 
 ## Financial contracts
 
@@ -103,6 +118,7 @@ All methods below are on `LedgerStore` in `lib/core/data/ledger_store.dart`.
 | Task | Methods |
 | --- | --- |
 | Open/read | `open`, `refresh`, `monthSummary`, `searchEntries`, `currentBalances`, `categoriesFor`, `categoryFor`, `iconFor`, `colorFor`. |
+| Undo | `history`, `undoLastAction` (optional expected action ID protects stale hints). |
 | Ledger | `entryFromInput`, `saveEntry`, `deleteEntry`/`deleteEntries`, `updateEntries`; shared private `_writeEntry`, `_checkFunds`. |
 | Accounts/onboarding | `addAccount`, `updateAccount` (optional desired current native balance), `canDeleteBankAccount`, `deleteBankAccount`, `completeSetup` (optional selected currency and initial debts), `saveDebt`, `deleteDebt`, `payDebt` (atomic linked settlement), `moveRecurringToDebt` (idempotent manual-occurrence conversion). |
 | Categories | `saveCategory` (also handles rename cascade). |

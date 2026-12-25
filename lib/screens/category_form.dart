@@ -10,6 +10,7 @@ import '../core/presentation/async_action.dart';
 import '../core/presentation/category_colors.dart';
 import '../core/presentation/category_icon_catalog.dart';
 import '../core/presentation/category_icons.dart';
+import 'category_delete_dialog.dart';
 
 class CategoryForm extends StatefulWidget {
   const CategoryForm({
@@ -97,6 +98,26 @@ class _CategoryFormState extends State<CategoryForm> {
       failureMessage: 'Could not save category. Please retry.',
     );
     if (saved && mounted) Navigator.pop(context);
+  }
+
+  Future<void> _delete() async {
+    final category = widget.category!;
+    late ({int transactions, int other}) usage;
+    final loaded = await _action.run(
+      () async => usage = await widget.store.categoryUsage(category.id),
+      failureMessage: 'Could not check category usage. Please retry.',
+    );
+    if (!loaded || !mounted) return;
+    final deleted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => CategoryDeleteDialog(
+        store: widget.store,
+        category: category,
+        usage: usage,
+      ),
+    );
+    if (deleted == true && mounted) Navigator.pop(context);
   }
 
   Widget _heading(IconData icon, String text) => Padding(
@@ -190,6 +211,12 @@ class _CategoryFormState extends State<CategoryForm> {
             onPressed: _action.busy ? () {} : () => Navigator.pop(context),
           ),
           actions: [
+            if (widget.category != null && !widget.category!.isSystemDebt)
+              IconButton(
+                tooltip: 'Delete category',
+                onPressed: _action.busy ? null : _delete,
+                icon: const Icon(Icons.delete_outline),
+              ),
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: IconButton.filled(

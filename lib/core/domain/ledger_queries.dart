@@ -1,4 +1,5 @@
 import 'ledger.dart';
+import 'transaction_filter.dart';
 
 class LedgerIndex {
   LedgerIndex(Iterable<LedgerEntry> entries)
@@ -21,6 +22,17 @@ class LedgerIndex {
   }
 
   final List<LedgerEntry> entries;
+  late final categoryNamesByType = {
+    for (final type in EntryType.values)
+      type: List<String>.unmodifiable(
+        entries
+            .where((entry) => entry.type == type)
+            .map((entry) => entry.category)
+            .toSet()
+            .toList()
+          ..sort(),
+      ),
+  };
   final _months = <(int, int), List<LedgerEntry>>{};
   final _summaries = <(int, int), MonthlyLedger>{};
   // Most snapshots are used only by Home/Overview. Build normalized text only
@@ -29,10 +41,13 @@ class LedgerIndex {
     for (final entry in entries)
       '${entry.description} ${entry.notes} ${entry.category}'.toLowerCase(),
   ];
-  final _filterResults = <(EntryType?, int?), List<LedgerEntry>>{};
+  final _filterResults =
+      <(EntryType?, int?, String?, TransactionFilter), List<LedgerEntry>>{};
   String? _lastQuery;
   EntryType? _lastType;
   int? _lastAccount;
+  String? _lastCategory;
+  TransactionFilter? _lastFilter;
   List<LedgerEntry>? _lastResult;
 
   MonthlyLedger forMonth(DateTime month) {
@@ -47,14 +62,21 @@ class LedgerIndex {
     String query = '',
     EntryType? type,
     int? accountId,
+    String? category,
+    TransactionFilter filter = const TransactionFilter.all(),
   }) {
     final normalized = query.toLowerCase();
     if (normalized.isEmpty) {
-      if (type == null && accountId == null) return entries;
-      final key = (type, accountId);
+      if (type == null &&
+          accountId == null &&
+          category == null &&
+          filter.isAll) {
+        return entries;
+      }
+      final key = (type, accountId, category, filter);
       final cached = _filterResults[key];
       if (cached != null) return cached;
-      // Bound retained result lists when many account/type pairs are used.
+      // Bound retained result lists when many filter combinations are used.
       if (_filterResults.length >= 16) {
         _filterResults.remove(_filterResults.keys.first);
       }
@@ -62,6 +84,8 @@ class LedgerIndex {
         entries.where(
           (entry) =>
               (type == null || entry.type == type) &&
+              (category == null || entry.category == category) &&
+              filter.matches(entry) &&
               (accountId == null ||
                   entry.accountId == accountId ||
                   entry.destinationId == accountId),
@@ -70,15 +94,21 @@ class LedgerIndex {
     }
     if (_lastQuery == normalized &&
         _lastType == type &&
-        _lastAccount == accountId) {
+        _lastAccount == accountId &&
+        _lastCategory == category &&
+        _lastFilter == filter) {
       return _lastResult!;
     }
     _lastQuery = normalized;
     _lastType = type;
     _lastAccount = accountId;
+    _lastCategory = category;
+    _lastFilter = filter;
     return _lastResult = List.unmodifiable([
       for (var i = 0; i < entries.length; i++)
         if ((type == null || entries[i].type == type) &&
+            (category == null || entries[i].category == category) &&
+            filter.matches(entries[i]) &&
             (accountId == null ||
                 entries[i].accountId == accountId ||
                 entries[i].destinationId == accountId) &&

@@ -1,3 +1,5 @@
+import 'helpers/legacy_schema.dart';
+import 'package:moneva/core/data/ledger_database.dart';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -278,6 +280,7 @@ void main() {
         ),
       );
       final paymentId = saved.entries.single.id!;
+      await prepareLegacySchema(saved.db);
       await saved.db.execute('PRAGMA foreign_keys = OFF');
       await saved.db.execute('DROP TRIGGER debt_payment_validate');
       await saved.db.execute('DROP TRIGGER debt_transaction_change');
@@ -294,7 +297,7 @@ void main() {
       await saved.db.close();
       saved.dispose();
       saved = await LedgerStore.open(path: path, factory: databaseFactoryFfi);
-      expect(await saved.db.getVersion(), 18);
+      expect(await saved.db.getVersion(), LedgerDatabase.schemaVersion);
       expect(saved.debts.single.amount, 3000);
       expect(saved.entries.single.amount, 2000);
       expect((await saved.debtSettlement(paymentId))!['details'], isNull);
@@ -437,6 +440,7 @@ void main() {
         ],
       );
       expect(local.debtMainAmount(local.debts.single), isNull);
+      await prepareLegacySchema(local.db);
       await local.db.execute('ALTER TABLE debts DROP COLUMN deadline');
       await local.db.execute(
         'ALTER TABLE debts DROP COLUMN deadline_acknowledged',
@@ -445,7 +449,7 @@ void main() {
       await local.db.close();
       local.dispose();
       local = await LedgerStore.open(path: path, factory: databaseFactoryFfi);
-      expect(await local.db.getVersion(), 18);
+      expect(await local.db.getVersion(), LedgerDatabase.schemaVersion);
       expect(local.debts.single.amount, 177200000);
       expect(local.debts.single.deadline, isNull);
       final d = local.debts.single;

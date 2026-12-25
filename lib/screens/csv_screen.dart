@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../core/presentation/undo_button.dart';
 import '../core/presentation/selection_cards.dart';
 import '../core/presentation/entry_type_picker.dart';
 
@@ -333,7 +334,8 @@ class _CsvScreenState extends State<CsvScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('CSV transactions'),
-        actions: const [
+        actions: [
+          UndoButton(store: widget.store),
           InfoButton(
             title: 'CSV import and export',
             message: 'Select multiple accounts and transaction types to export them together or filter an import. Each exported row includes Account, Type, Destination account and Currency alongside Date, Details, Category, Cost and Notes more info. Foreign-currency exports also retain native account currencies, deducted/received amounts and original FX details. Account names and native currencies must match accounts already in the app; blank Account means Unassigned. Transfers include both accounts, match either selected account and are exported once. Older five-column files require selecting exactly one account and type to assign their rows. All dates are included. Imports are atomic and use normal balance, blocked-account and currency rules. Skip existing matches preserves repeated purchases. Invoice reference and Invoice name columns preserve invoice grouping and merchant/payer names when present. Imported invoices receive new local numbers and work without documents. CSV does not include receipt images/PDFs, opening balances or settings.',

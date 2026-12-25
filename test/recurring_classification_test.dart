@@ -1,3 +1,5 @@
+import 'helpers/legacy_schema.dart';
+import 'package:moneva/core/data/ledger_database.dart';
 import 'helpers/sheet_helpers.dart';
 
 import 'dart:io';
@@ -228,6 +230,7 @@ void main() {
         accountId: original.accounts.single.id,
       ),
     );
+    await prepareLegacySchema(original.db);
     await original.db.execute(
       'ALTER TABLE recurring_rules DROP COLUMN is_asset',
     );
@@ -244,7 +247,7 @@ void main() {
       factory: databaseFactoryFfi,
     );
     try {
-      expect(await migrated.db.getVersion(), 18);
+      expect(await migrated.db.getVersion(), LedgerDatabase.schemaVersion);
       expect(migrated.recurringRules.single.description, 'Existing schedule');
       expect(migrated.recurringRules.single.isAsset, isFalse);
       expect(migrated.recurringRules.single.isLiability, isFalse);

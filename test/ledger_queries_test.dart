@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moneva/core/data/ledger_store.dart';
 import 'package:moneva/core/domain/category.dart';
 import 'package:moneva/core/domain/ledger.dart';
 import 'package:moneva/core/domain/ledger_queries.dart';
+import 'package:moneva/core/domain/transaction_filter.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 LedgerEntry entry(
@@ -30,6 +33,127 @@ LedgerEntry entry(
 );
 
 void main() {
+  test(
+    'multi-type categories are scoped by type and compose with account/search',
+    () {
+      final expense = entry(
+        EntryType.expense,
+        100,
+        accountId: 2,
+        category: 'Shared',
+      );
+      final dining = entry(
+        EntryType.expense,
+        100,
+        accountId: 2,
+        category: 'Dining',
+      );
+      final refund = entry(
+        EntryType.refund,
+        50,
+        accountId: 2,
+        category: 'Shared',
+      );
+      final income = entry(
+        EntryType.income,
+        200,
+        accountId: 2,
+        category: 'Salary',
+      );
+      final excludedIncome = entry(
+        EntryType.income,
+        200,
+        accountId: 2,
+        category: 'Shared',
+      );
+      final transfer = entry(
+        EntryType.transfer,
+        100,
+        accountId: 1,
+        destinationId: 2,
+      );
+      final index = LedgerIndex([
+        expense,
+        dining,
+        refund,
+        income,
+        excludedIncome,
+        transfer,
+      ]);
+      final filter = TransactionFilter(
+        types: EntryType.values,
+        categories: const [
+          (type: EntryType.expense, name: 'Shared'),
+          (type: EntryType.expense, name: 'Dining'),
+          (type: EntryType.income, name: 'Salary'),
+        ],
+      );
+      final result = index.search(filter: filter, accountId: 2);
+      expect(result, [expense, dining, refund, income, transfer]);
+      final equivalent = TransactionFilter(
+        types: EntryType.values.reversed,
+        categories: filter.categories.toList().reversed,
+      );
+      expect(index.search(filter: equivalent, accountId: 2), same(result));
+      expect(() => filter.types.clear(), throwsUnsupportedError);
+      expect(() => filter.categories.clear(), throwsUnsupportedError);
+      expect(
+        index.search(filter: filter, accountId: 2, query: 'PURCHASE'),
+        result,
+      );
+      final incomeOnly = TransactionFilter(types: [EntryType.income]);
+      expect(index.search(filter: incomeOnly, query: 'purchase'), [
+        income,
+        excludedIncome,
+      ]);
+      expect(index.search(), same(index.entries));
+    },
+  );
+  test(
+    'category combines with search, type and account with separate caches',
+    () {
+      final groceries = entry(EntryType.expense, 100, accountId: 2);
+      final refund = entry(EntryType.refund, 50, accountId: 2);
+      final dining = entry(
+        EntryType.expense,
+        200,
+        accountId: 2,
+        category: 'Dining out',
+      );
+      final otherAccount = entry(EntryType.expense, 300, accountId: 3);
+      final index = LedgerIndex([groceries, refund, dining, otherAccount]);
+      expect(index.categoryNamesByType[EntryType.expense], [
+        'Dining out',
+        'Groceries',
+      ]);
+      final result = index.search(category: 'Groceries', accountId: 2);
+      expect(result, [groceries, refund]);
+      expect(index.search(category: 'Groceries', accountId: 2), same(result));
+      expect(() => result.clear(), throwsUnsupportedError);
+      expect(index.search(category: 'Dining out'), [dining]);
+      expect(
+        index.search(
+          category: 'Groceries',
+          type: EntryType.expense,
+          accountId: 2,
+          query: 'PURCHASE',
+        ),
+        [groceries],
+      );
+      expect(
+        index.search(
+          category: 'Dining out',
+          type: EntryType.expense,
+          accountId: 2,
+          query: 'purchase',
+        ),
+        [dining],
+      );
+      expect(index.search(category: 'Missing'), isEmpty);
+      expect(index.search(), same(index.entries));
+    },
+  );
+
   test(
     'account filters include both transfer sides and reuse immutable results',
     () {
@@ -395,11 +519,6 @@ void main() {
         'scanned_at': timestamp,
       });
       final category = store.categoryFor('Groceries', EntryType.expense)!;
-      Future<int> totalChanges() async =>
-          (await store.db.rawQuery('SELECT total_changes() AS count'))
-                  .single['count']
-              as int;
-      final before = await totalChanges();
       await store.saveCategory(
         id: category.id,
         kind: category.kind,
@@ -408,7 +527,14 @@ void main() {
         color: 0xff55c9a4,
       );
 
-      expect(await totalChanges() - before, 1);
+      final action = (await store.db.query(
+        'undo_actions',
+        columns: ['payload'],
+        orderBy: 'id DESC',
+        limit: 1,
+      )).single;
+      final changes = jsonDecode(action['payload'] as String) as List;
+      expect(changes.map((c) => c['table']), ['categories']);
       expect(
         (await store.db.query('transactions')).single['updated_at'],
         timestamp,

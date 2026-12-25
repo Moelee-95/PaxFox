@@ -10,9 +10,11 @@ import '../domain/category.dart';
 import '../domain/currency_exchange.dart';
 import '../domain/ledger.dart';
 import '../domain/ledger_queries.dart';
+import '../domain/transaction_filter.dart';
 import '../domain/recurring.dart';
 import 'ledger_database.dart';
 import 'transaction_csv.dart';
+import 'undo_history.dart';
 
 typedef _SnapshotInput = ({
   List<Map<String, Object?>> rows,
@@ -31,7 +33,8 @@ typedef _SnapshotInput = ({
 }
 
 class LedgerStore extends ChangeNotifier {
-  LedgerStore(this.db);
+  LedgerStore(this.db) : history = LedgerUndoHistory(db);
+  final LedgerUndoHistory history;
   final Database db;
   LedgerIndex _ledger = LedgerIndex(const []);
   List<LedgerEntry> get entries => _ledger.entries;
@@ -62,12 +65,22 @@ class LedgerStore extends ChangeNotifier {
       categoryFor(entry.category, entry.type)?.color;
 
   MonthlyLedger monthSummary(DateTime month) => _ledger.forMonth(month);
+  List<String> transactionCategoriesFor(EntryType type) =>
+      _ledger.categoryNamesByType[type]!;
 
   List<LedgerEntry> searchEntries({
     String query = '',
     EntryType? type,
     int? accountId,
-  }) => _ledger.search(query: query, type: type, accountId: accountId);
+    String? category,
+    TransactionFilter filter = const TransactionFilter.all(),
+  }) => _ledger.search(
+    query: query,
+    type: type,
+    accountId: accountId,
+    category: category,
+    filter: filter,
+  );
 
   AccountBalances? _balances;
   DateTime? _balanceDate;
@@ -109,7 +122,7 @@ class LedgerStore extends ChangeNotifier {
       Currency.values.byName(pair[1]);
       normalized[item.key] = ConversionRate.parse(item.value).text;
     }
-    await db.transaction((txn) async {
+    await history.record('Update exchange rates', (txn) async {
       await txn.insert('settings', {
         'key': 'currency_exchange_rates',
         'value': jsonEncode(normalized),
@@ -130,10 +143,13 @@ class LedgerStore extends ChangeNotifier {
   String geminiManualKey = '';
 
   Future<void> saveNotificationsEnabled(bool enabled) async {
-    await db.insert('settings', {
-      'key': 'notifications_enabled',
-      'value': enabled.toString(),
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await history.record(
+      'Change notifications',
+      (txn) => txn.insert('settings', {
+        'key': 'notifications_enabled',
+        'value': enabled.toString(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace),
+    );
     await _refreshAfterWrite();
   }
 
@@ -162,7 +178,7 @@ class LedgerStore extends ChangeNotifier {
         (useManualKey && !validGeminiKey(manualKey))) {
       throw ArgumentError('Enter valid invoice scanning settings.');
     }
-    await db.transaction((txn) async {
+    await history.record('Update scanner settings', (txn) async {
       for (final setting in {
         'invoice_timeout_seconds': '$seconds',
         'gemini_config_url': configUrl.trim(),
@@ -212,6 +228,7 @@ class LedgerStore extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    history.dispose();
     refreshing.dispose();
     restoreRevision.dispose();
     super.dispose();
@@ -225,16 +242,40 @@ class LedgerStore extends ChangeNotifier {
       _snapshotNeedsRefresh = true;
       notifyListeners();
     }
+    try {
+      await InvoiceImages().remove(await history.unreferencedImages());
+    } catch (_) {
+      // A file cleanup failure must never invite repeating a committed write.
+    }
+  }
+
+  Future<String?> undoLastAction({int? expectedId}) async {
+    if (snapshotNeedsRefresh || restoringBackup) return null;
+    final label = await history.undo(
+      expectedId: expectedId,
+      validate: (txn) async {
+        final rows = await txn.query('accounts', columns: ['id']);
+        await _checkFunds(txn, rows.map((r) => r['id'] as int));
+      },
+    );
+    if (label != null) {
+      await _refreshAfterWrite();
+      if (label == LedgerUndoHistory.restoreLabel) restoreRevision.value++;
+    }
+    return label;
   }
 
   Future<void> saveInvoiceTimeout(int seconds) async {
     if (seconds < 30 || seconds > 900) {
       throw ArgumentError('Use a timeout between 30 and 900 seconds.');
     }
-    await db.insert('settings', {
-      'key': 'invoice_timeout_seconds',
-      'value': '$seconds',
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await history.record(
+      'Change extraction timeout',
+      (txn) => txn.insert('settings', {
+        'key': 'invoice_timeout_seconds',
+        'value': '$seconds',
+      }, conflictAlgorithm: ConflictAlgorithm.replace),
+    );
     await _refreshAfterWrite();
   }
 
@@ -252,7 +293,7 @@ class LedgerStore extends ChangeNotifier {
             !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(trimmedEmail))) {
       throw ArgumentError('Enter a valid email address or leave it empty.');
     }
-    await db.transaction((txn) async {
+    await history.record('Update profile', (txn) async {
       for (final setting in {
         'profile_name': trimmedName,
         'profile_email': trimmedEmail,
@@ -278,6 +319,7 @@ class LedgerStore extends ChangeNotifier {
     final db = await LedgerDatabase.open(path: path, factory: factory);
     final store = LedgerStore(db);
     try {
+      await store.history.initialize();
       await store.refresh();
       return store;
     } catch (_) {
@@ -292,6 +334,7 @@ class LedgerStore extends ChangeNotifier {
     _refreshes++;
     if (!_disposed) refreshing.value = true;
     try {
+      await history.reload();
       await _readSnapshot(generation);
     } finally {
       _refreshes--;
@@ -607,38 +650,41 @@ class LedgerStore extends ChangeNotifier {
   }
 
   Future<void> saveEntry(LedgerEntry entry, {DateTime? createdAt}) async {
-    await db.transaction((txn) async {
-      await _writeEntry(txn, entry);
-      if (createdAt != null && entry.id != null) {
-        await txn.update(
-          'transactions',
-          {'created_at': createdAt.toUtc().toIso8601String()},
-          where: 'id = ?',
-          whereArgs: [entry.id],
-        );
-      }
-      if (entry.id != null &&
-          (await txn.query(
-            'scanned_invoice_entries',
+    await history.record(
+      entry.id == null ? 'Transaction added' : 'Transaction updated',
+      (txn) async {
+        await _writeEntry(txn, entry);
+        if (createdAt != null && entry.id != null) {
+          await txn.update(
+            'transactions',
+            {'created_at': createdAt.toUtc().toIso8601String()},
+            where: 'id = ?',
+            whereArgs: [entry.id],
+          );
+        }
+        if (entry.id != null &&
+            (await txn.query(
+              'scanned_invoice_entries',
+              where: 'transaction_id = ?',
+              whereArgs: [entry.id],
+            )).isNotEmpty) {
+          await txn.update(
+            'receipt_items',
+            {
+              'description': entry.description,
+              'item_date': dayKey(entry.date),
+              'total': entry.type == EntryType.refund
+                  ? -entry.amount
+                  : entry.amount,
+              'category': entry.category,
+              'edited': 1,
+            },
             where: 'transaction_id = ?',
             whereArgs: [entry.id],
-          )).isNotEmpty) {
-        await txn.update(
-          'receipt_items',
-          {
-            'description': entry.description,
-            'item_date': dayKey(entry.date),
-            'total': entry.type == EntryType.refund
-                ? -entry.amount
-                : entry.amount,
-            'category': entry.category,
-            'edited': 1,
-          },
-          where: 'transaction_id = ?',
-          whereArgs: [entry.id],
-        );
-      }
-    });
+          );
+        }
+      },
+    );
     await _refreshAfterWrite();
   }
 
@@ -654,7 +700,7 @@ class LedgerStore extends ChangeNotifier {
     }
     var imported = 0;
     var skipped = 0;
-    await db.transaction((txn) async {
+    await history.record('Import transactions', (txn) async {
       String signature(LedgerEntry e) {
         final source = accounts.where((a) => a.id == e.accountId).firstOrNull;
         final target = accounts
@@ -1084,7 +1130,7 @@ class LedgerStore extends ChangeNotifier {
     int? accountId,
     bool changeAccount = false,
   }) async {
-    await db.transaction((txn) async {
+    await history.record('Edit selected transactions', (txn) async {
       final affected = <int>{};
       for (final id in ids) {
         final rows = await txn.query(
@@ -1148,7 +1194,7 @@ class LedgerStore extends ChangeNotifier {
     bool reverseAccountMovement = true,
   }) async {
     final imagePaths = <String>[];
-    await db.transaction((txn) async {
+    await history.record('Delete transactions', (txn) async {
       final affected = <int>{};
       final deleting = {...ids};
       for (final id in ids) {
@@ -1238,7 +1284,7 @@ class LedgerStore extends ChangeNotifier {
       await _checkFunds(txn, affected);
     });
     if (imagePaths.isNotEmpty) {
-      await InvoiceImages().remove(imagePaths);
+      history.queueImageCleanup(imagePaths);
     }
     await _refreshAfterWrite();
   }
@@ -1246,7 +1292,10 @@ class LedgerStore extends ChangeNotifier {
   Future<void> addAccount(Account account) async {
     _validateAccount(account);
     account.toBase(account.opening);
-    await db.insert('accounts', account.toMap());
+    await history.record(
+      'Add account',
+      (txn) => txn.insert('accounts', account.toMap()),
+    );
     await _refreshAfterWrite();
   }
 
@@ -1285,7 +1334,7 @@ class LedgerStore extends ChangeNotifier {
   bool canDeleteBankAccount(int id) => _deletableBankIds.contains(id);
 
   Future<void> deleteBankAccount(int id) async {
-    await db.transaction((txn) async {
+    await history.record('Delete account', (txn) async {
       // Recheck atomically: an editor's earlier eligibility result may be stale.
       if (!await _canDeleteBankAccount(txn, id)) {
         throw ArgumentError(
@@ -1331,7 +1380,7 @@ class LedgerStore extends ChangeNotifier {
     if (account.id == null) {
       throw ArgumentError('Account no longer exists.');
     }
-    await db.transaction((txn) async {
+    await history.record('Edit account', (txn) async {
       final oldRows = await txn.query(
         'accounts',
         where: 'id = ?',
@@ -1660,7 +1709,7 @@ class LedgerStore extends ChangeNotifier {
 
   Future<void> saveDebt(Debt debt) async {
     _validateDebt(debt);
-    await db.transaction((txn) async {
+    await history.record('Save debt or receivable', (txn) async {
       if (debt.id != null) {
         final old = (await txn.query(
           'debts',
@@ -1692,7 +1741,7 @@ class LedgerStore extends ChangeNotifier {
     if (entry.id != null) {
       throw ArgumentError('Use a new transaction to settle a debt.');
     }
-    await db.transaction((txn) async {
+    await history.record('Record debt payment', (txn) async {
       final row = (await txn.query(
         'debts',
         where: 'id = ?',
@@ -1739,7 +1788,7 @@ class LedgerStore extends ChangeNotifier {
     String? description,
     DateTime? createdAt,
   }) async {
-    await db.transaction((txn) async {
+    await history.record('Settle debt or receivable', (txn) async {
       final row = (await txn.query(
         'debts',
         where: 'id = ?',
@@ -1933,7 +1982,7 @@ class LedgerStore extends ChangeNotifier {
   }
 
   Future<void> moveRecurringToDebt(int occurrenceId) async {
-    await db.transaction((txn) async {
+    await history.record('Convert payment to debt', (txn) async {
       if ((await txn.query(
         'recurring_debts',
         where: 'occurrence_id = ?',
@@ -2008,17 +2057,23 @@ class LedgerStore extends ChangeNotifier {
       debts.where((d) => d.deadlineDue(now ?? DateTime.now())).toList()
         ..sort((a, b) => a.deadline!.compareTo(b.deadline!));
   Future<void> acknowledgeDebtDeadline(int id, DateTime deadline) async {
-    await db.update(
-      'debts',
-      {'deadline_acknowledged': deadline.toIso8601String()},
-      where: 'id = ? AND deadline = ?',
-      whereArgs: [id, deadline.toIso8601String()],
+    await history.record(
+      'Acknowledge debt reminder',
+      (txn) => txn.update(
+        'debts',
+        {'deadline_acknowledged': deadline.toIso8601String()},
+        where: 'id = ? AND deadline = ?',
+        whereArgs: [id, deadline.toIso8601String()],
+      ),
     );
     await _refreshAfterWrite();
   }
 
   Future<void> deleteDebt(int id) async {
-    await db.delete('debts', where: 'id = ?', whereArgs: [id]);
+    await history.record(
+      'Delete debt or receivable',
+      (txn) => txn.delete('debts', where: 'id = ?', whereArgs: [id]),
+    );
     await _refreshAfterWrite();
   }
 
@@ -2036,7 +2091,9 @@ class LedgerStore extends ChangeNotifier {
     if (trimmed.isEmpty || trimmed.length > 80) {
       throw ArgumentError('Use a category name between 1 and 80 characters.');
     }
-    await db.transaction((txn) async {
+    await history.record(id == null ? 'Category added' : 'Category updated', (
+      txn,
+    ) async {
       final duplicate = await txn.query(
         'categories',
         where: 'kind = ? AND name = ? COLLATE NOCASE AND id != ?',
@@ -2082,54 +2139,172 @@ class LedgerStore extends ChangeNotifier {
         // Icon/color edits do not rename entries. Avoid rewriting every matching
         // transaction and decoding every legacy receipt for appearance changes.
         if (old.single['name'] == trimmed) return;
-        await txn.update(
-          'transactions',
-          {
-            'category': trimmed,
-            'updated_at': DateTime.now().toUtc().toIso8601String(),
-          },
-          where: kind == CategoryKind.income
-              ? "category = ? AND type = 'income'"
-              : "category = ? AND type IN ('expense','refund')",
-          whereArgs: [old.single['name']],
+        await _moveCategoryReferences(
+          txn,
+          LedgerCategory.fromMap(old.single),
+          replacement: trimmed,
         );
-        for (final table in ['recurring_rules', 'recurring_occurrences']) {
-          await txn.update(
-            table,
-            {'category': trimmed},
-            where: 'category = ? AND type = ?',
-            whereArgs: [old.single['name'], kind.name],
-          );
-        }
-        if (kind == CategoryKind.expense) {
-          await txn.update(
-            'receipt_items',
-            {'category': trimmed},
-            where: 'category = ?',
-            whereArgs: [old.single['name']],
-          );
-          for (final receipt in await txn.query('receipts')) {
-            final draft =
-                jsonDecode(receipt['draft'] as String) as Map<String, dynamic>;
-            if (draft['category'] == old.single['name']) {
-              draft['category'] = trimmed;
-            }
-            for (final item in draft['items'] as List) {
-              if (item['category'] == old.single['name']) {
-                item['category'] = trimmed;
-              }
-            }
-            await txn.update(
-              'receipts',
-              {'draft': jsonEncode(draft)},
-              where: 'id = ?',
-              whereArgs: [receipt['id']],
-            );
-          }
-        }
       }
     });
     await _refreshAfterWrite();
+  }
+
+  Future<LedgerCategory> _categoryById(DatabaseExecutor txn, int id) async {
+    final rows = await txn.query(
+      'categories',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty) throw ArgumentError('Category no longer exists.');
+    return LedgerCategory.fromMap(rows.single);
+  }
+
+  Future<({int transactions, int other})> categoryUsage(int id) =>
+      categoriesUsage({id});
+
+  Future<({int transactions, int other})> categoriesUsage(Set<int> ids) {
+    final selected = Set<int>.of(ids);
+    return db.transaction((txn) async {
+      var transactions = 0;
+      var other = 0;
+      for (final id in selected) {
+        final usage = await _moveCategoryReferences(
+          txn,
+          await _categoryById(txn, id),
+        );
+        transactions += usage.transactions;
+        other += usage.other;
+      }
+      return (transactions: transactions, other: other);
+    });
+  }
+
+  Future<void> deleteCategory(int id, {int? replacementId}) =>
+      deleteCategories({id}, replacementId: replacementId);
+
+  Future<void> deleteCategories(Set<int> ids, {int? replacementId}) async {
+    final selected = Set<int>.of(ids);
+    if (selected.isEmpty) throw ArgumentError('Select at least one category.');
+    await history.record(
+      selected.length == 1 ? 'Category deleted' : 'Categories deleted',
+      (txn) async {
+        final categories = <LedgerCategory>[];
+        for (final id in selected) {
+          categories.add(await _categoryById(txn, id));
+        }
+        if (categories.any((c) => c.isSystemDebt)) {
+          throw ArgumentError('The built-in Debt category cannot be deleted.');
+        }
+        if (categories.map((c) => c.kind).toSet().length != 1) {
+          throw ArgumentError('Select categories of the same type.');
+        }
+        String? replacement;
+        if (replacementId != null) {
+          final target = await _categoryById(txn, replacementId);
+          if (selected.contains(target.id) ||
+              target.kind != categories.first.kind) {
+            throw ArgumentError(
+              'Choose an unselected category of the same type.',
+            );
+          }
+          replacement = target.name;
+        }
+        for (final category in categories) {
+          final usage = await _moveCategoryReferences(
+            txn,
+            category,
+            replacement: replacement,
+          );
+          if (replacement == null && usage.transactions + usage.other > 0) {
+            throw ArgumentError(
+              'Choose a replacement category for linked transactions, recurring payments and saved invoices before deleting.',
+            );
+          }
+          await txn.delete(
+            'categories',
+            where: 'id = ?',
+            whereArgs: [category.id],
+          );
+        }
+      },
+    );
+    await _refreshAfterWrite();
+  }
+
+  /// Counts uses when no replacement is supplied; otherwise moves them in the
+  /// caller's transaction. Renames and deletions share the same reference rules.
+  Future<({int transactions, int other})> _moveCategoryReferences(
+    DatabaseExecutor txn,
+    LedgerCategory category, {
+    String? replacement,
+  }) async {
+    var transactions = 0;
+    var other = 0;
+    for (final table in [
+      'transactions',
+      'recurring_rules',
+      'recurring_occurrences',
+      if (category.kind == CategoryKind.expense) 'receipt_items',
+    ]) {
+      final where = table == 'receipt_items'
+          ? 'category = ?'
+          : table == 'transactions' && category.kind == CategoryKind.expense
+          ? "category = ? AND type IN ('expense','refund')"
+          : 'category = ? AND type = ?';
+      final args = <Object?>[
+        category.name,
+        if (where.endsWith('type = ?')) category.kind.name,
+      ];
+      final count = replacement == null
+          ? (await txn.rawQuery(
+                  'SELECT COUNT(*) AS count FROM $table WHERE $where',
+                  args,
+                )).single['count']
+                as int
+          : await txn.update(
+              table,
+              {
+                'category': replacement,
+                if (table == 'transactions')
+                  'updated_at': DateTime.now().toUtc().toIso8601String(),
+              },
+              where: where,
+              whereArgs: args,
+            );
+      if (table == 'transactions') {
+        transactions = count;
+      } else {
+        other += count;
+      }
+    }
+    for (final table in [
+      if (category.kind == CategoryKind.expense) 'receipts',
+      'scanned_invoices',
+    ]) {
+      for (final row in await txn.query(table, columns: ['id', 'draft'])) {
+        final draft =
+            jsonDecode(row['draft'] as String) as Map<String, dynamic>;
+        if ((draft['entry_type'] ?? 'expense') != category.kind.name) continue;
+        var changed = false;
+        for (final item in [draft, ...?draft['items'] as List?]) {
+          if (item['category'] == category.name) {
+            changed = true;
+            if (replacement != null) item['category'] = replacement;
+          }
+        }
+        if (!changed) continue;
+        other++;
+        if (replacement != null) {
+          await txn.update(
+            table,
+            {'draft': jsonEncode(draft)},
+            where: 'id = ?',
+            whereArgs: [row['id']],
+          );
+        }
+      }
+    }
+    return (transactions: transactions, other: other);
   }
 
   Future<void> saveRecurring(RecurringRule rule, {DateTime? today}) async {
@@ -2168,72 +2343,76 @@ class LedgerStore extends ChangeNotifier {
         'Check the amount, schedule and first payment date. New schedules cannot start in the past.',
       );
     }
-    await db.transaction((txn) async {
-      final accounts = await txn.query(
-        'accounts',
-        where: rule.type == EntryType.income
-            ? "id = ? AND COALESCE(base_currency, currency) = ?"
-            : "id = ? AND available = 1 AND COALESCE(base_currency, currency) = ?",
-        whereArgs: [rule.accountId, currency.name],
-      );
-      if (accounts.isEmpty) {
-        throw ArgumentError(
-          'Choose an unblocked payment account in the selected currency.',
+    await history.record(
+      rule.id == null ? 'Recurring payment added' : 'Recurring payment updated',
+      (txn) async {
+        final accounts = await txn.query(
+          'accounts',
+          where: rule.type == EntryType.income
+              ? "id = ? AND COALESCE(base_currency, currency) = ?"
+              : "id = ? AND available = 1 AND COALESCE(base_currency, currency) = ?",
+          whereArgs: [rule.accountId, currency.name],
         );
-      }
-      final account = Account.fromMap(accounts.single);
-      if (rule.currency != null &&
-          rule.currency != currency &&
-          rule.currency != account.currency) {
-        throw ArgumentError(
-          'Choose the app or account currency for this recurring payment.',
-        );
-      }
-      if (account.includeOnAsOf
-          ? rule.nextDate.isBefore(account.asOf)
-          : !rule.nextDate.isAfter(account.asOf)) {
-        throw ArgumentError(
-          'First payment must be after the account opening snapshot.',
-        );
-      }
-      final categories = await txn.query(
-        'categories',
-        where: 'kind = ? AND name = ?',
-        whereArgs: [categoryKind(rule.type).name, rule.category],
-      );
-      if (categories.isEmpty) {
-        throw ArgumentError(
-          'Select a category matching the recurring entry type.',
-        );
-      }
-      if (rule.id == null) {
-        await txn.insert('recurring_rules', rule.toMap());
-      } else {
-        final count = await txn.update(
-          'recurring_rules',
-          rule.toMap(),
-          where: 'id = ? AND archived = 0',
-          whereArgs: [rule.id],
-        );
-        if (count != 1) {
-          throw ArgumentError('Recurring rule no longer exists.');
+        if (accounts.isEmpty) {
+          throw ArgumentError(
+            'Choose an unblocked payment account in the selected currency.',
+          );
         }
-        await txn.update(
-          'recurring_occurrences',
-          {
-            'description': rule.description,
-            'type': rule.type.name,
-            'amount': rule.amount,
-            'category': rule.category,
-            'account_id': rule.accountId,
-            'currency': rule.currency?.name,
-          },
-          where: "rule_id = ? AND status = 'failed'",
-          whereArgs: [rule.id],
+        final account = Account.fromMap(accounts.single);
+        if (rule.currency != null &&
+            rule.currency != currency &&
+            rule.currency != account.currency) {
+          throw ArgumentError(
+            'Choose the app or account currency for this recurring payment.',
+          );
+        }
+        if (account.includeOnAsOf
+            ? rule.nextDate.isBefore(account.asOf)
+            : !rule.nextDate.isAfter(account.asOf)) {
+          throw ArgumentError(
+            'First payment must be after the account opening snapshot.',
+          );
+        }
+        final categories = await txn.query(
+          'categories',
+          where: 'kind = ? AND name = ?',
+          whereArgs: [categoryKind(rule.type).name, rule.category],
         );
-      }
-    });
-    await processRecurring(today: current);
+        if (categories.isEmpty) {
+          throw ArgumentError(
+            'Select a category matching the recurring entry type.',
+          );
+        }
+        if (rule.id == null) {
+          await txn.insert('recurring_rules', rule.toMap());
+        } else {
+          final count = await txn.update(
+            'recurring_rules',
+            rule.toMap(),
+            where: 'id = ? AND archived = 0',
+            whereArgs: [rule.id],
+          );
+          if (count != 1) {
+            throw ArgumentError('Recurring rule no longer exists.');
+          }
+          await txn.update(
+            'recurring_occurrences',
+            {
+              'description': rule.description,
+              'type': rule.type.name,
+              'amount': rule.amount,
+              'category': rule.category,
+              'account_id': rule.accountId,
+              'currency': rule.currency?.name,
+            },
+            where: "rule_id = ? AND status = 'failed'",
+            whereArgs: [rule.id],
+          );
+        }
+        await _processRecurring(txn, dayKey(current));
+      },
+    );
+    await _refreshAfterWrite();
   }
 
   Future<void> setRecurringActive(
@@ -2241,7 +2420,7 @@ class LedgerStore extends ChangeNotifier {
     bool active, {
     DateTime? today,
   }) async {
-    await db.transaction((txn) async {
+    await history.record('Change recurring status', (txn) async {
       final rows = await txn.query(
         'recurring_rules',
         where: 'id = ? AND archived = 0',
@@ -2264,16 +2443,20 @@ class LedgerStore extends ChangeNotifier {
         where: 'id = ?',
         whereArgs: [id],
       );
+      await _processRecurring(txn, dayKey(dateOnly(today ?? DateTime.now())));
     });
-    await processRecurring(today: today);
+    await _refreshAfterWrite();
   }
 
   Future<void> archiveRecurring(int id) async {
-    await db.update(
-      'recurring_rules',
-      {'active': 0, 'archived': 1},
-      where: 'id = ?',
-      whereArgs: [id],
+    await history.record(
+      'Archive recurring payment',
+      (txn) => txn.update(
+        'recurring_rules',
+        {'active': 0, 'archived': 1},
+        where: 'id = ?',
+        whereArgs: [id],
+      ),
     );
     await _refreshAfterWrite();
   }
@@ -2352,75 +2535,80 @@ class LedgerStore extends ChangeNotifier {
   }
 
   Future<void> processRecurring({DateTime? today}) async {
-    final current = dayKey(dateOnly(today ?? DateTime.now()));
-    await db.transaction((txn) async {
-      // Process all schedules in date order; same-day income funds same-day expenses.
-      for (var count = 0; count < 6000; count++) {
-        final rows = await txn.query(
-          'recurring_rules',
-          where: 'active = 1 AND archived = 0 AND next_date <= ?',
-          whereArgs: [current],
-          orderBy: "next_date, CASE WHEN type = 'income' THEN 0 ELSE 1 END, id",
-          limit: 1,
-        );
-        if (rows.isEmpty) {
-          break;
-        }
-        final rule = RecurringRule.fromMap(rows.single);
-        final due = rule.nextDate;
-        if (rule.endDate != null && due.isAfter(rule.endDate!)) {
-          await txn.update(
-            'recurring_rules',
-            {'active': 0},
-            where: 'id = ?',
-            whereArgs: [rule.id],
-          );
-          continue;
-        }
-        final existing = await txn.query(
-          'recurring_occurrences',
-          where: 'rule_id = ? AND scheduled_date = ?',
-          whereArgs: [rule.id, dayKey(due)],
-        );
-        if (existing.isEmpty) {
-          final id = await txn.insert('recurring_occurrences', {
-            'rule_id': rule.id,
-            'scheduled_date': dayKey(due),
-            'type': rule.type.name,
-            'description': rule.description,
-            'amount': rule.amount,
-            'currency': rule.currency?.name,
-            'category': rule.category,
-            'account_id': rule.accountId,
-            'status': 'failed',
-            'manual': rule.automatic ? 0 : 1,
-          });
-          if (rule.automatic) await _postOccurrence(txn, id);
-        }
-        final next = nextRecurringDate(
-          due,
-          rule.frequency,
-          rule.interval,
-          rule.day,
-          rule.month,
-        );
-        await txn.update(
-          'recurring_rules',
-          {
-            'next_date': dayKey(next),
-            if (rule.endDate != null && next.isAfter(rule.endDate!))
-              'active': 0,
-          },
-          where: 'id = ?',
-          whereArgs: [rule.id],
-        );
-      }
-    });
+    await history.record(
+      'Process due payments',
+      (txn) =>
+          _processRecurring(txn, dayKey(dateOnly(today ?? DateTime.now()))),
+    );
     await _refreshAfterWrite();
   }
 
+  Future<void> _processRecurring(Transaction txn, String current) async {
+    // Process all schedules in date order; same-day income funds same-day expenses.
+    for (var count = 0; count < 6000; count++) {
+      final rows = await txn.query(
+        'recurring_rules',
+        where: 'active = 1 AND archived = 0 AND next_date <= ?',
+        whereArgs: [current],
+        orderBy: "next_date, CASE WHEN type = 'income' THEN 0 ELSE 1 END, id",
+        limit: 1,
+      );
+      if (rows.isEmpty) {
+        break;
+      }
+      final rule = RecurringRule.fromMap(rows.single);
+      final due = rule.nextDate;
+      if (rule.endDate != null && due.isAfter(rule.endDate!)) {
+        await txn.update(
+          'recurring_rules',
+          {'active': 0},
+          where: 'id = ?',
+          whereArgs: [rule.id],
+        );
+        continue;
+      }
+      final existing = await txn.query(
+        'recurring_occurrences',
+        where: 'rule_id = ? AND scheduled_date = ?',
+        whereArgs: [rule.id, dayKey(due)],
+      );
+      if (existing.isEmpty) {
+        final id = await txn.insert('recurring_occurrences', {
+          'rule_id': rule.id,
+          'scheduled_date': dayKey(due),
+          'type': rule.type.name,
+          'description': rule.description,
+          'amount': rule.amount,
+          'currency': rule.currency?.name,
+          'category': rule.category,
+          'account_id': rule.accountId,
+          'status': 'failed',
+          'manual': rule.automatic ? 0 : 1,
+        });
+        if (rule.automatic) await _postOccurrence(txn, id);
+      }
+      final next = nextRecurringDate(
+        due,
+        rule.frequency,
+        rule.interval,
+        rule.day,
+        rule.month,
+      );
+      await txn.update(
+        'recurring_rules',
+        {
+          'next_date': dayKey(next),
+          if (rule.endDate != null && next.isAfter(rule.endDate!)) 'active': 0,
+        },
+        where: 'id = ?',
+        whereArgs: [rule.id],
+      );
+    }
+  }
+
   Future<void> retryRecurring(int id, {DateTime? paidOn}) async {
-    await db.transaction(
+    await history.record(
+      'Confirm recurring payment',
       (txn) => _postOccurrence(
         txn,
         id,
@@ -2431,11 +2619,14 @@ class LedgerStore extends ChangeNotifier {
   }
 
   Future<void> skipRecurring(int id) async {
-    await db.update(
-      'recurring_occurrences',
-      {'status': 'skipped', 'error': null},
-      where: "id = ? AND status = 'failed'",
-      whereArgs: [id],
+    await history.record(
+      'Dismiss recurring occurrence',
+      (txn) => txn.update(
+        'recurring_occurrences',
+        {'status': 'skipped', 'error': null},
+        where: "id = ? AND status = 'failed'",
+        whereArgs: [id],
+      ),
     );
     await _refreshAfterWrite();
   }
@@ -2451,7 +2642,7 @@ class LedgerStore extends ChangeNotifier {
     if (merchant.isEmpty || merchant.length > 200) {
       throw ArgumentError('Enter a merchant / payer name (1–200 characters).');
     }
-    await db.transaction((txn) async {
+    await history.record('Rename invoice', (txn) async {
       final rows = await txn.query(
         'scanned_invoices',
         columns: ['draft'],
@@ -2482,7 +2673,7 @@ class LedgerStore extends ChangeNotifier {
       categoriesFor(draft.type).map((c) => c.name).toSet(),
       currency: currency,
     );
-    await db.transaction((txn) async {
+    await history.record('Save scanned transactions', (txn) async {
       final batchId = await txn.insert('scanned_invoices', {
         'draft': jsonEncode(draft.toMap()),
         'image_paths': jsonEncode(imagePaths),
@@ -2570,7 +2761,7 @@ class LedgerStore extends ChangeNotifier {
       categoriesFor(EntryType.expense).map((c) => c.name).toSet(),
       currency: currency,
     );
-    await db.transaction((txn) async {
+    await history.record('Save invoice', (txn) async {
       final existing = transactionId == null
           ? <Map<String, Object?>>[]
           : await txn.query(

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../core/presentation/undo_button.dart';
 import '../core/data/app_backup.dart';
 import '../core/data/backup_files.dart';
 import '../core/data/ledger_store.dart';
@@ -100,8 +101,9 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
       );
       if (approved != true || !mounted) return;
       setState(() => progress = 'Restoring full backup…');
-      Future<void> replace() =>
-          widget.store.replaceFromBackup(() => backup.restore(ready));
+      Future<void> replace() => widget.store.replaceFromBackup(
+        () => backup.restore(ready, history: widget.store.history),
+      );
       final reminders = RecurringNotifications.instance;
       if (reminders == null) {
         await replace();
@@ -123,7 +125,10 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
   Widget build(BuildContext context) => PopScope(
     canPop: !busy,
     child: Scaffold(
-      appBar: AppBar(title: const Text('Backup & restore')),
+      appBar: AppBar(
+        actions: [UndoButton(store: widget.store)],
+        title: const Text('Backup & restore'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

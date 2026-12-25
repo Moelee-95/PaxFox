@@ -4,6 +4,7 @@ import 'currency_exchange_screen.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/presentation/undo_button.dart';
 import '../core/presentation/busy_label.dart';
 
 import '../core/data/ledger_store.dart';
@@ -74,7 +75,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Settings')),
+    appBar: AppBar(
+      actions: [UndoButton(store: widget.store)],
+      title: const Text('Settings'),
+    ),
     body: Form(
       key: form,
       child: SingleChildScrollView(

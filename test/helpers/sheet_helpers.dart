@@ -6,6 +6,14 @@ Future<void> openCategoryPicker(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> tapCategoryType(WidgetTester tester, String type) async {
+  final target = find.byKey(ValueKey('category-type-$type'));
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
 Future<void> chooseCategory(WidgetTester tester, String name) async {
   final grid = find.byType(GridView).last;
   final target = find.descendant(of: grid, matching: find.text(name));
@@ -27,13 +35,7 @@ Future<void> chooseEntryType(WidgetTester tester, String type) async {
     await tester.tap(find.byKey(ValueKey('entry-type-$type')));
   } else {
     await openCategoryPicker(tester);
-    if (type == 'transfer' || type == 'refund') {
-      await tester.tap(
-        find.byTooltip(type == 'transfer' ? 'Transfer' : 'Refund').last,
-      );
-    } else {
-      await tester.tap(find.byKey(ValueKey('category-type-$type')));
-    }
+    await tapCategoryType(tester, type);
     if (type != 'transfer') {
       final first = find
           .descendant(

@@ -1,3 +1,5 @@
+import 'helpers/legacy_schema.dart';
+import 'package:moneva/core/data/ledger_database.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -219,6 +221,7 @@ void main() {
       ).toMap(),
     );
     // Reconstruct the v11 CHECK constraints and remove v12 additions.
+    await prepareLegacySchema(old.db);
     await old.db.execute('PRAGMA foreign_keys = OFF');
     // Remove current-only repayment objects before reconstructing a real v11 schema.
     for (final trigger in await old.db.rawQuery(
@@ -259,7 +262,7 @@ void main() {
       factory: databaseFactoryFfi,
     );
     try {
-      expect(await migrated.db.getVersion(), 18);
+      expect(await migrated.db.getVersion(), LedgerDatabase.schemaVersion);
       expect(migrated.currency, Currency.eur);
       expect(migrated.entries.single.id, entry.id);
       expect(migrated.entries.single.createdAt, entry.createdAt);

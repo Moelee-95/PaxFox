@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'debt_settlement_form.dart';
+import '../core/presentation/undo_button.dart';
 import '../core/presentation/debt_editor.dart';
 import '../core/presentation/app_sheet.dart';
 
@@ -223,7 +224,11 @@ class _PaymentNotificationsScreenState
   );
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Notifications'), centerTitle: true),
+    appBar: AppBar(
+      actions: [UndoButton(store: widget.store)],
+      title: const Text('Notifications'),
+      centerTitle: true,
+    ),
     body: ListenableBuilder(
       listenable: widget.store,
       builder: (context, _) {

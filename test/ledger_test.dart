@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:moneva/core/data/ledger_database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moneva/core/domain/ledger.dart';
 import 'package:moneva/core/data/ledger_store.dart';
@@ -46,7 +47,7 @@ void main() {
         factory: databaseFactoryFfi,
       );
       expect(migrated.entries.single.amount, 1234);
-      expect(await migrated.db.getVersion(), 18);
+      expect(await migrated.db.getVersion(), LedgerDatabase.schemaVersion);
       expect(migrated.setupCompleted, isFalse);
       await migrated.completeSetup([
         Account(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:moneva/core/presentation/outlined_tabs.dart';
 
 import 'helpers/wait_for_store.dart';
+import 'helpers/sheet_helpers.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moneva/core/data/ledger_store.dart';
@@ -99,7 +100,7 @@ void main() {
   );
 
   testWidgets(
-    'All transactions filters by account including incoming transfers',
+    'All transactions combines category and account including incoming transfers',
     (tester) async {
       await tester.runAsync(() async {
         await add('Bank income', EntryType.income, 1000, bank);
@@ -123,13 +124,37 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('All transactions'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.tap(find.byTooltip('Account: All accounts'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cash').last);
+      await tester.tap(
+        find.byKey(ValueKey<Object>(('transaction-filter', 'Account', cash))),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Cash income'), findsOneWidget);
       expect(find.text('To cash'), findsOneWidget);
       expect(find.text('Bank income'), findsNothing);
+      await tester.tap(
+        find.byKey(const ValueKey('transaction-category-filter')),
+      );
+      await tester.pumpAndSettle();
+      await tapCategoryType(tester, 'income');
+      await chooseCategory(tester, 'Salary');
+      await tester.tap(find.text('Apply filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cash income'), findsOneWidget);
+      expect(find.text('To cash'), findsNothing);
+      expect(find.text('Bank income'), findsNothing);
+      await tester.tap(
+        find.byKey(const ValueKey('transaction-category-filter')),
+      );
+      await tester.pumpAndSettle();
+      await tester.longPress(
+        find.byKey(const ValueKey('category-type-transfer')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('To cash'), findsOneWidget);
     },
   );
 

@@ -7,9 +7,10 @@ import 'package:sqflite/sqflite.dart' show databaseFactorySqflitePlugin;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../domain/category.dart';
+import 'undo_history.dart';
 
 class LedgerDatabase {
-  static const schemaVersion = 18;
+  static const schemaVersion = 19;
   static Future<Database> open({String? path, DatabaseFactory? factory}) async {
     if (factory == null && (Platform.isWindows || Platform.isLinux)) {
       sqfliteFfiInit();
@@ -66,6 +67,7 @@ class LedgerDatabase {
           if (oldVersion < 16) await _addDebtWorkflow(db);
           if (oldVersion < 17) await _addNativeDebts(db);
           if (oldVersion < 18) await _addDebtDeadlines(db);
+          if (oldVersion < 19) await LedgerUndoHistory.createSchema(db);
         },
         // Table rebuild in v12 preserves dependent receipt/history links.
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = OFF'),
@@ -106,6 +108,7 @@ class LedgerDatabase {
           await _addDebtWorkflow(db);
           await _addNativeDebts(db);
           await _addDebtDeadlines(db);
+          await LedgerUndoHistory.createSchema(db);
         },
       ),
     );

@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 
+import '../core/presentation/undo_button.dart';
 import '../core/presentation/invoice_name_dialog.dart';
 import '../core/data/ledger_store.dart';
 import '../core/data/recurring_notifications.dart';
 import '../core/domain/ledger.dart';
+import '../core/domain/transaction_filter.dart';
 import '../core/domain/number_format.dart';
 import '../core/presentation/ledger_refresh.dart';
 import '../core/presentation/app_sheet.dart';
@@ -64,7 +66,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   String _searchQuery = '';
   int? _accountFilter;
-  EntryType? _entryType;
+  TransactionFilter _transactionFilter = const TransactionFilter.all();
 
   // Shell navigation never rebuilds page contents. Each page listens only to
   // data and local view changes, and is retained after its first visit.
@@ -109,14 +111,16 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       _selectionChanges,
     ]),
     builder: (_, _) => TransactionsScreen(
+      store: widget.store,
       entries: _filteredTransactions(),
       accounts: widget.store.accounts,
       accountId: _accountFilter,
       onAccountChanged: (value) => _changeFilter(() => _accountFilter = value),
+      filter: _transactionFilter,
+      onFilterChanged: (value) =>
+          _changeFilter(() => _transactionFilter = value),
       search: _searchQuery,
-      type: _entryType,
       onSearchChanged: (value) => _changeFilter(() => _searchQuery = value),
-      onTypeChanged: (value) => _changeFilter(() => _entryType = value),
       tileBuilder: (entry) => _transactionTile(entry, compact: true),
       invoiceGroups: widget.store.invoiceGroups,
       onEditInvoice: (group) => editInvoiceName(context, widget.store, group),
@@ -523,8 +527,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   List<LedgerEntry> _filteredTransactions() => widget.store.searchEntries(
     query: _searchQuery,
-    type: _entryType,
     accountId: _accountFilter,
+    filter: _transactionFilter,
   );
 
   void _changeMonth(DateTime value) => _changeHome(() {
@@ -658,6 +662,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         actions: _selectedIds.isNotEmpty
             ? _selectionActions()
             : [
+                UndoButton(store: widget.store),
                 if (_openingTransaction || _checkingRecurring)
                   const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 16),

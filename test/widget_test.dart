@@ -366,9 +366,17 @@ void main() {
     await tester.pumpAndSettle();
     await openMenuItem(tester, 'All transactions');
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Search transactions'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'bread');
     await tester.pumpAndSettle();
-    await chooseEntryType(tester, 'expense');
+    await tester.tap(find.byTooltip('Show filters'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('transaction-category-filter')));
+    await tester.pumpAndSettle();
+    await tapCategoryType(tester, 'expense');
+    await chooseCategory(tester, 'Groceries');
+    await tester.tap(find.text('Apply filters'));
     await tester.pumpAndSettle();
     expect(find.text('Bread'), findsOneWidget);
     expect(find.text('Bread return'), findsNothing);
@@ -381,6 +389,9 @@ void main() {
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
       'bread',
     );
+    await tester.tap(find.byTooltip('Show filters'));
+    await tester.pumpAndSettle();
+    expect(find.text('Expense · Groceries'), findsOneWidget);
     expect(find.text('Bread'), findsOneWidget);
     expect(find.text('Bread return'), findsNothing);
     expect(find.text('Milk'), findsNothing);

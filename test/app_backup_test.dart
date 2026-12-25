@@ -140,7 +140,7 @@ void main() {
     bool stripPaths = false,
   }) async {
     final tables = await store.db.rawQuery(
-      "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name",
+      "SELECT name FROM sqlite_master WHERE type='table' AND name != 'undo_actions' ORDER BY name",
     );
     return {
       for (final table in tables)
@@ -149,7 +149,10 @@ void main() {
             table['name'] as String,
             orderBy: 'rowid',
           ))
-            if (stripPaths &&
+            if (table['name'] == 'sqlite_sequence' &&
+                row['name'] == 'undo_actions')
+              ...<Map<String, Object?>>[]
+            else if (stripPaths &&
                 ['receipts', 'scanned_invoices'].contains(table['name']))
               {...row}..remove('image_paths')
             else
@@ -248,6 +251,80 @@ void main() {
   });
 
   test(
+    'backup replacement can be undone with documents and prior history intact',
+    () async {
+      await seed();
+      final archive = await service.create();
+      await store.saveProfile(name: 'Before restore', email: '');
+      final before = await snapshot(stripPaths: true);
+      final oldId = store.history.actions.first.id;
+      final prepared = await service.prepare(archive.file);
+      try {
+        await store.replaceFromBackup(
+          () => service.restore(prepared, history: store.history),
+        );
+        expect(store.profileName, 'Local name');
+        expect(store.history.actions.first.label, 'Restore full backup');
+        await store.undoLastAction();
+        final after = await snapshot(stripPaths: true);
+        // Journal and notification AUTOINCREMENT counters deliberately never rewind.
+        after.remove('sqlite_sequence');
+        before.remove('sqlite_sequence');
+        expect(after, before);
+        expect(store.history.actions.first.id, oldId);
+        expect(
+          await File(p.join(support.path, 'receipts', 'photo.jpg')).exists(),
+          isTrue,
+        );
+        await store.undoLastAction();
+        expect(store.profileName, 'Local name');
+      } finally {
+        await prepared.dispose();
+        await archive.dispose();
+      }
+    },
+  );
+
+  test(
+    'schema 18 archives remain compatible after adding local undo history',
+    () async {
+      final archive = await service.create();
+      try {
+        final legacy = await rewrite(
+          archive.file,
+          manifestChange: (m) => m['schema'] = 18,
+        );
+        final prepared = await service.prepare(legacy);
+        await prepared.dispose();
+      } finally {
+        await archive.dispose();
+      }
+    },
+  );
+
+  test(
+    'restore keeps local action IDs monotonic after history is emptied',
+    () async {
+      await store.saveProfile(name: 'First', email: '');
+      final archive = await service.create();
+      await store.saveProfile(name: 'Second', email: '');
+      final lastId = store.history.actions.first.id;
+      await store.undoLastAction();
+      await store.undoLastAction();
+      final prepared = await service.prepare(archive.file);
+      try {
+        await store.replaceFromBackup(
+          () => service.restore(prepared, history: store.history),
+        );
+        expect(store.history.actions.first.id, greaterThan(lastId));
+      } finally {
+        await prepared.dispose();
+        await archive.dispose();
+      }
+    },
+  );
+
+  test(
     'archive restores into a different installation and survives reopening',
     () async {
       await seed();
@@ -275,7 +352,9 @@ void main() {
           final rows = await other.db.query(table, orderBy: 'rowid');
           expect([
             for (final row in rows)
-              if (['receipts', 'scanned_invoices'].contains(table))
+              if (table == 'sqlite_sequence' && row['name'] == 'undo_actions')
+                ...<Map<String, Object?>>[]
+              else if (['receipts', 'scanned_invoices'].contains(table))
                 {...row}..remove('image_paths')
               else
                 row,
