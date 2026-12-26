@@ -44,6 +44,7 @@ class _TransactionFormState extends State<TransactionForm> {
   late String originalReceived;
   String? category;
   late EntryType type;
+  bool isPassiveIncome = false;
   late Currency currency;
   late DateTime date;
   DateTime? createdAt;
@@ -66,6 +67,7 @@ class _TransactionFormState extends State<TransactionForm> {
         widget.store.scannedInvoiceTransactionIds.contains(e!.id)) {
       scannedInvoice = widget.store.scannedInvoiceFor(e.id!);
     }
+    isPassiveIncome = e?.isPassiveIncome ?? false;
     currency = e?.currency ?? widget.store.currency;
     type =
         e?.type ??
@@ -164,10 +166,14 @@ class _TransactionFormState extends State<TransactionForm> {
                 'description': description.text.trim(),
                 'category': type == EntryType.transfer ? 'Transfer' : category!,
                 'notes': notes.text.trim(),
+                'is_passive_income': type == EntryType.income && isPassiveIncome
+                    ? 1
+                    : 0,
               })
             : widget.store.entryFromInput(
                 id: old?.id,
                 type: type,
+                isPassiveIncome: isPassiveIncome,
                 inputAmount: parsed,
                 inputCurrency: currency,
                 date: date,
@@ -350,6 +356,7 @@ class _TransactionFormState extends State<TransactionForm> {
         types: EntryType.values,
         onChanged: (value) => setState(() {
           type = value.type;
+          if (type != EntryType.income) isPassiveIncome = false;
           if (type == EntryType.transfer && selectedAccount != null) {
             changeInputCurrency(selectedAccount!.currency);
           } else {
@@ -380,6 +387,7 @@ class _TransactionFormState extends State<TransactionForm> {
                       accountAmount: e.accountAmount,
                       destinationAmount: e.destinationAmount,
                       fx: e.fx,
+                      isPassiveIncome: e.isPassiveIncome,
                     );
                     widget.onDuplicate!(duplicate);
                     Navigator.pop(context);
@@ -396,6 +404,14 @@ class _TransactionFormState extends State<TransactionForm> {
           ),
       ],
       children: [
+        if (type == EntryType.income)
+          SwitchListTile(
+            title: const Text('Passive income'),
+            value: isPassiveIncome,
+            onChanged: saving
+                ? null
+                : (value) => setState(() => isPassiveIncome = value),
+          ),
         if (widget.debt != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),

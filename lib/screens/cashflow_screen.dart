@@ -6,14 +6,21 @@ import 'cashflow_motion.dart';
 import 'cashflow_collector.dart';
 import 'cashflow_wheel.dart';
 import 'cashflow_rat_parts.dart';
+// Access app data
+import '../core/data/ledger_store.dart';
+import '../core/domain/ledger.dart';
 
 class CashflowScreen extends StatefulWidget {
   const CashflowScreen({
     super.key,
-    this.liabilityLabels = const ['Rent', 'Installments', 'Bills'],
+    this.store,
+    this.liabilityLabels = const [],
   });
 
-  /// Display names supplied by the app; an empty list hides floating labels.
+  /// Omit for an animation-only preview.
+  final LedgerStore? store;
+
+  /// Preview labels used only when no store is supplied.
   final List<String> liabilityLabels;
 
   @override
@@ -21,52 +28,132 @@ class CashflowScreen extends StatefulWidget {
 }
 
 class _CashflowScreenState extends State<CashflowScreen> {
-  double _progress = 50;
+  double _progress = 0;
+
+  double calculateProgress(int expenses, int passiveIncome) {
+    if (expenses <= 0) {
+      return passiveIncome > 0 ? 100.0 : 0.0;
+    }
+    return (passiveIncome / expenses * 100).clamp(0.0, 100.0);
+  }
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.all(24),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Center(
-          child: _RatRace(
-            progress: _progress / 100,
-            liabilityLabels: widget.liabilityLabels,
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    final now = DateTime.now();
+    final month = DateTime(now.year, now.month - 1);
+    final summary = store?.monthSummary(month);
+
+    // Expenses minus refunds, in the app's currency.
+    final expenses = summary?.totalsFor(store!.currency).spending ?? 0;
+
+    final passiveIncome =
+        summary?.incomeEntries
+            .where(
+              (entry) =>
+                  entry.currency == store!.currency && entry.isPassiveIncome,
+            )
+            .fold<int>(0, (total, entry) => total + entry.amount) ??
+        0;
+
+    final monthEnd = DateTime(month.year, month.month + 1);
+    bool inMonth(DateTime date) =>
+        !date.isBefore(month) && date.isBefore(monthEnd);
+
+    final liabilityRuleIds =
+        store?.recurringRules
+            .where((rule) => rule.isLiability && rule.type == EntryType.expense)
+            .map((rule) => rule.id)
+            .whereType<int>()
+            .toSet() ??
+        <int>{};
+
+    final liabilityLabels = store == null
+        ? widget.liabilityLabels
+        : <String>{
+            // Actual expenses, including posted recurring payments.
+            for (final entry in summary!.spendingEntries)
+              if (entry.type == EntryType.expense &&
+                  entry.currency == store.currency)
+                entry.description.trim().isEmpty
+                    ? entry.category.trim()
+                    : entry.description.trim(),
+            // Previous month's recorded liability payments/reminders.
+            for (final occurrence in store.recurringOccurrences)
+              if (liabilityRuleIds.contains(occurrence.ruleId) &&
+                  occurrence.status != 'skipped' &&
+                  inMonth(occurrence.date))
+                occurrence.description.trim(),
+            // Liabilities scheduled in the reporting month without an occurrence.
+            for (final rule in store.recurringRules)
+              if (rule.isLiability &&
+                  rule.type == EntryType.expense &&
+                  rule.active &&
+                  !rule.archived &&
+                  inMonth(rule.nextDate) &&
+                  (rule.endDate == null ||
+                      !rule.nextDate.isAfter(rule.endDate!)))
+                rule.description.trim(),
+          }.where((label) => label.isNotEmpty).toList();
+
+    if (store != null) {
+      _progress = calculateProgress(expenses, passiveIncome);
+    }
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (store != null) ...[
+            Text(
+              "Previous month expenses: ${store.currency.display(expenses)}",
+            ),
+            Text(
+              "Previous month passive income: ${store.currency.display(passiveIncome)}",
+            ),
+            const SizedBox(height: 16),
+          ],
+          Center(
+            child: _RatRace(
+              progress: _progress / 100,
+              liabilityLabels: liabilityLabels,
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          _progress >= 100 ? 'Free from the race!' : 'Running toward freedom',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 20),
-        LinearProgressIndicator(
-          value: (_progress / 100).clamp(0.0, 1.0),
-          semanticsLabel: 'Progress toward freedom',
-          minHeight: 12,
-          borderRadius: const BorderRadius.all(Radius.circular(12)),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          'Test progress: ${_progress.round()}%',
-          textAlign: TextAlign.center,
-        ),
-        Slider(
-          key: const ValueKey('cashflow-progress-slider'),
-          value: _progress,
-          min: 0,
-          max: 100,
-          divisions: 100,
-          label: '${_progress.round()}%',
-          semanticFormatterCallback: (value) => '${value.round()} percent',
-          onChanged: (value) =>
-              setState(() => _progress = value.clamp(0.0, 100.0)),
-        ),
-      ],
-    ),
-  );
+          const SizedBox(height: 12),
+          Text(
+            _progress >= 100 ? 'Free from the race!' : 'Running toward freedom',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 20),
+          LinearProgressIndicator(
+            value: (_progress / 100).clamp(0.0, 1.0),
+            semanticsLabel: 'Progress toward freedom',
+            minHeight: 12,
+            borderRadius: const BorderRadius.all(Radius.circular(12)),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            '${store == null ? 'Test progress' : 'Progress'}: ${_progress.round()}%',
+            textAlign: TextAlign.center,
+          ),
+          if (store == null)
+            Slider(
+              key: const ValueKey('cashflow-progress-slider'),
+              value: _progress,
+              min: 0,
+              max: 100,
+              divisions: 100,
+              label: '${_progress.round()}%',
+              semanticFormatterCallback: (value) => '${value.round()} percent',
+              onChanged: (value) =>
+                  setState(() => _progress = value.clamp(0.0, 100.0)),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _RatRace extends StatefulWidget {

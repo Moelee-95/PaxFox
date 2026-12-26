@@ -95,7 +95,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         ),
       ),
     ),
-    const CashflowScreen(),
+    ListenableBuilder(
+      listenable: widget.store,
+      builder: (_, _) => CashflowScreen(store: widget.store),
+    ),
     RetainedPage(
       child: ListenableBuilder(
         listenable: widget.store,

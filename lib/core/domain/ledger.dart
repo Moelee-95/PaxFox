@@ -77,6 +77,7 @@ class LedgerEntry {
     this.accountAmount,
     this.destinationAmount,
     this.fx,
+    this.isPassiveIncome = false,
   });
   final int? id;
   final EntryType type;
@@ -89,6 +90,7 @@ class LedgerEntry {
   // Current native account units, distinct from the frozen reporting amount.
   final int? accountAmount, destinationAmount;
   final FxSnapshot? fx;
+  final bool isPassiveIncome;
 
   LedgerEntry withAmounts({
     int? amount,
@@ -110,6 +112,7 @@ class LedgerEntry {
     accountAmount: accountAmount ?? this.accountAmount,
     destinationAmount: destinationAmount ?? this.destinationAmount,
     fx: fx ?? this.fx,
+    isPassiveIncome: isPassiveIncome,
   );
 
   int changeFor(Account account) {
@@ -134,6 +137,7 @@ class LedgerEntry {
   };
 
   Map<String, Object?> toMap() => {
+    'is_passive_income': isPassiveIncome ? 1 : 0,
     'type': type.name,
     'amount': amount,
     'currency': currency.name,
@@ -148,6 +152,7 @@ class LedgerEntry {
     'fx_snapshot': fx == null ? null : jsonEncode(fx!.toMap()),
   };
   factory LedgerEntry.fromMap(Map<String, Object?> row) => LedgerEntry(
+    isPassiveIncome: row['is_passive_income'] == 1,
     id: row['id'] as int,
     type: EntryType.values.byName(row['type'] as String),
     amount: row['amount'] as int,

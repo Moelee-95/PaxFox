@@ -58,6 +58,7 @@ class TransactionCsv {
     Map<int, ({int id, String label})> invoiceGroups = const {},
   }) {
     final values = entries.toList();
+    final hasPassiveIncome = values.any((e) => e.isPassiveIncome);
     final hasInvoices = values.any((e) => invoiceGroups.containsKey(e.id));
     final byId = {for (final a in accounts ?? <Account>[]) a.id: a};
     final hasFx =
@@ -102,6 +103,7 @@ class TransactionCsv {
             ? fxHeaders
             : accountHeaders),
         if (hasInvoices) ...invoiceHeaders,
+        if (hasPassiveIncome) 'Passive income',
       ],
       for (final e in values)
         [
@@ -139,6 +141,7 @@ class TransactionCsv {
                     .replaceFirst(RegExp(r'^ - '), '') ??
                 '',
           ],
+          if (hasPassiveIncome) e.isPassiveIncome ? '1' : '0',
         ],
     ]);
   }
@@ -185,13 +188,18 @@ class TransactionCsv {
     final hasAssignments =
         header.contains('account') || header.contains('type');
     final hasFx = header.contains('account amount');
+    final hasPassiveIncome = header.contains('passive income');
     final hasInvoices = invoiceHeaders.any(
       (h) => header.contains(h.toLowerCase()),
     );
     final baseHeaders = hasAssignments
         ? (hasFx ? fxHeaders : accountHeaders)
         : headers;
-    final expected = [...baseHeaders, if (hasInvoices) ...invoiceHeaders];
+    final expected = [
+      ...baseHeaders,
+      if (hasInvoices) ...invoiceHeaders,
+      if (hasPassiveIncome) 'Passive income',
+    ];
     if (header.length != expected.length ||
         header.toSet().length != header.length ||
         expected.any((h) => !header.contains(h.toLowerCase()))) {
@@ -348,6 +356,13 @@ class TransactionCsv {
           }
           invoiceNames[reference] = invoiceName;
         }
+        final passiveValue = hasPassiveIncome ? fields.last.trim() : '0';
+        if (!{'0', '1'}.contains(passiveValue) ||
+            (passiveValue == '1' && rowType != EntryType.income)) {
+          throw const FormatException(
+            'Passive income must be 0 or 1 and applies only to income.',
+          );
+        }
         rows.add(
           CsvTransactionRow(
             number: i + 1,
@@ -355,6 +370,7 @@ class TransactionCsv {
             invoiceName: reference.isEmpty ? null : invoiceName,
             entry: LedgerEntry(
               type: rowType,
+              isPassiveIncome: passiveValue == '1',
               amount: parseCost(fields[3], currency: currency),
               currency: currency,
               date: parseDate(fields[0]),

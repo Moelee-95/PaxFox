@@ -292,7 +292,23 @@ void main() {
       try {
         final legacy = await rewrite(
           archive.file,
-          manifestChange: (m) => m['schema'] = 18,
+          manifestChange: (m) {
+            m['schema'] = 18;
+            (m['tables']['transactions'] as List).remove('is_passive_income');
+          },
+          dataChange: (data) => data
+              .split('\n')
+              .where((line) => line.isNotEmpty)
+              .map((line) {
+                final record = jsonDecode(line) as Map<String, dynamic>;
+                if (record['table'] == 'transactions') {
+                  for (final row in record['rows'] as List) {
+                    (row as Map).remove('is_passive_income');
+                  }
+                }
+                return jsonEncode(record);
+              })
+              .join('\n'),
         );
         final prepared = await service.prepare(legacy);
         await prepared.dispose();

@@ -10,7 +10,57 @@ import '../domain/category.dart';
 import 'undo_history.dart';
 
 class LedgerDatabase {
-  static const schemaVersion = 19;
+  static const schemaVersion = 20;
+  static Future<void> backfillPassiveIncome(DatabaseExecutor db) async {
+    await db.execute("""
+      UPDATE transactions SET is_passive_income = 1
+      WHERE type = 'income' AND id IN (
+        SELECT o.transaction_id FROM recurring_occurrences o
+        JOIN recurring_rules r ON r.id = o.rule_id
+        WHERE o.status = 'posted' AND r.is_asset = 1 AND r.type = 'income'
+      )
+    """);
+  }
+
+  static Future<void> _addPassiveIncome(DatabaseExecutor db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(transactions)');
+    if (!columns.any((c) => c['name'] == 'is_passive_income')) {
+      await db.execute(
+        'ALTER TABLE transactions ADD COLUMN is_passive_income '
+        'INTEGER NOT NULL DEFAULT 0 CHECK(is_passive_income IN (0,1) '
+        "AND (is_passive_income = 0 OR type = 'income'))",
+      );
+    }
+    await backfillPassiveIncome(db);
+    // Extend historical row images so pre-migration Undo stays usable.
+    final passiveIds = (await db.query(
+      'transactions',
+      columns: ['id'],
+      where: 'is_passive_income = 1',
+    )).map((r) => r['id']).toSet();
+    for (final action in await db.query('undo_actions')) {
+      final changes = jsonDecode(action['payload'] as String) as List;
+      for (final change in changes) {
+        if (change['table'] != 'transactions') continue;
+        for (final key in ['before', 'after']) {
+          final row = change[key] as Map?;
+          if (row != null) {
+            row['is_passive_income'] =
+                row['type'] == 'income' && passiveIds.contains(row['id'])
+                ? 1
+                : 0;
+          }
+        }
+      }
+      await db.update(
+        'undo_actions',
+        {'payload': jsonEncode(changes)},
+        where: 'id = ?',
+        whereArgs: [action['id']],
+      );
+    }
+  }
+
   static Future<Database> open({String? path, DatabaseFactory? factory}) async {
     if (factory == null && (Platform.isWindows || Platform.isLinux)) {
       sqfliteFfiInit();
@@ -68,6 +118,7 @@ class LedgerDatabase {
           if (oldVersion < 17) await _addNativeDebts(db);
           if (oldVersion < 18) await _addDebtDeadlines(db);
           if (oldVersion < 19) await LedgerUndoHistory.createSchema(db);
+          if (oldVersion < 20) await _addPassiveIncome(db);
         },
         // Table rebuild in v12 preserves dependent receipt/history links.
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = OFF'),
@@ -109,6 +160,7 @@ class LedgerDatabase {
           await _addNativeDebts(db);
           await _addDebtDeadlines(db);
           await LedgerUndoHistory.createSchema(db);
+          await _addPassiveIncome(db);
         },
       ),
     );

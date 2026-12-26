@@ -542,6 +542,7 @@ class LedgerStore extends ChangeNotifier {
     int? destinationId,
     int? receivedAmount,
     String notes = '',
+    bool isPassiveIncome = false,
   }) {
     final source = accounts.where((a) => a.id == accountId).firstOrNull;
     final target = accounts.where((a) => a.id == destinationId).firstOrNull;
@@ -559,6 +560,7 @@ class LedgerStore extends ChangeNotifier {
       destinationId: destinationId,
       receivedAmount: receivedAmount,
       notes: notes,
+      isPassiveIncome: type == EntryType.income && isPassiveIncome,
     );
   }
 
@@ -576,6 +578,7 @@ class LedgerStore extends ChangeNotifier {
     int? destinationId,
     int? receivedAmount,
     String notes = '',
+    bool isPassiveIncome = false,
   }) {
     if (inputAmount <= 0) {
       throw ArgumentError('Enter an amount greater than zero.');
@@ -641,6 +644,7 @@ class LedgerStore extends ChangeNotifier {
       description: description,
       category: category,
       notes: notes,
+      isPassiveIncome: type == EntryType.income && isPassiveIncome,
       accountId: accountId,
       destinationId: destinationId,
       accountAmount: source == null ? null : native,
@@ -806,6 +810,7 @@ class LedgerStore extends ChangeNotifier {
             accountAmount: source.accountAmount,
             destinationAmount: source.destinationAmount,
             fx: source.fx,
+            isPassiveIncome: source.isPassiveIncome,
           );
           final key = signature(entry);
           if ((existing[key] ?? 0) > 0) {
@@ -871,6 +876,9 @@ class LedgerStore extends ChangeNotifier {
     bool allowSettlementWrite = false,
   }) async {
     var entry = input;
+    if (entry.isPassiveIncome && entry.type != EntryType.income) {
+      throw ArgumentError("Only income can be marked as passive income.");
+    }
     if (entry.id != null) {
       final rows = await txn.query(
         'receipts',
@@ -1005,6 +1013,7 @@ class LedgerStore extends ChangeNotifier {
         description: entry.description,
         category: entry.category,
         notes: entry.notes,
+        isPassiveIncome: entry.isPassiveIncome,
         accountId: entry.accountId,
         destinationId: entry.destinationId,
         source: sourceRows.isEmpty ? null : Account.fromMap(sourceRows.single),
@@ -1896,6 +1905,8 @@ class LedgerStore extends ChangeNotifier {
           id: id,
           type: type,
           amount: reporting,
+          isPassiveIncome:
+              type == EntryType.income && (previous?.isPassiveIncome ?? false),
           currency: currency,
           accountId: accountId,
           accountAmount: value,
@@ -2501,6 +2512,15 @@ class LedgerStore extends ChangeNotifier {
         txn,
         _fromInput(
           type: occurrence.type,
+          isPassiveIncome:
+              occurrence.type == EntryType.income &&
+              (await txn.query(
+                    'recurring_rules',
+                    columns: ['is_asset'],
+                    where: 'id = ?',
+                    whereArgs: [occurrence.ruleId],
+                  )).single['is_asset'] ==
+                  1,
           inputAmount: occurrence.amount,
           inputCurrency: occurrence.currency ?? currency,
           source: account,

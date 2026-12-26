@@ -227,6 +227,13 @@ class AppBackup {
       );
       final expected = await _columns(staged);
       final recorded = Map<String, dynamic>.from(manifest['tables'] as Map);
+      final legacyPassiveIncome = (manifest['schema'] as int) < 20;
+      if (legacyPassiveIncome && recorded['transactions'] is List) {
+        recorded['transactions'] = [
+          ...recorded['transactions'] as List,
+          'is_passive_income',
+        ];
+      }
       if (recorded.length != expected.length ||
           expected.entries.any((entry) {
             final fields = recorded[entry.key];
@@ -270,6 +277,14 @@ class AppBackup {
           final batch = txn.batch();
           for (final raw in record['rows'] as List) {
             final row = Map<String, Object?>.from(raw as Map);
+            if (legacyPassiveIncome && table == 'transactions') {
+              if (row.containsKey('is_passive_income')) {
+                throw const _BackupFormatException(
+                  'Invalid legacy backup fields.',
+                );
+              }
+              row['is_passive_income'] = 0;
+            }
             if (row.length != fields.length ||
                 !row.keys.every(fields.contains)) {
               throw const _BackupFormatException('Invalid backup fields.');
@@ -305,6 +320,9 @@ class AppBackup {
             batch.insert(table, row);
           }
           await batch.commit(noResult: true);
+        }
+        if (legacyPassiveIncome) {
+          await LedgerDatabase.backfillPassiveIncome(txn);
         }
       });
       if (used.length != sources.length) {
@@ -630,7 +648,7 @@ Future<Map<String, dynamic>> _unpack(({String path, String output}) job) async {
     ) as Map<String, dynamic>;
     if (manifest['format'] != _format ||
         manifest['version'] != _formatVersion ||
-        !{18, LedgerDatabase.schemaVersion}.contains(manifest['schema'])) {
+        !{18, 19, LedgerDatabase.schemaVersion}.contains(manifest['schema'])) {
       throw const _BackupFormatException(
         'This backup is incompatible. Use the same app version or update PaxFox.',
       );
